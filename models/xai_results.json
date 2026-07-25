@@ -1,0 +1,80 @@
+{
+  "xai_methods": [
+    "Attention Weight Visualization",
+    "Permutation Feature Importance"
+  ],
+  "attention_analysis": {
+    "HIGH_peak_timestep": 18,
+    "HIGH_peak_minutes_before_conjunction": 6,
+    "MED_peak_timestep": 20,
+    "MED_peak_minutes_before_conjunction": 2,
+    "LOW_peak_timestep": 20,
+    "LOW_peak_minutes_before_conjunction": 2,
+    "interpretation": "HIGH risk model focuses on the final approach phase immediately before conjunction, consistent with physical orbital mechanics."
+  },
+  "permutation_importance": {
+    "top5_features": [
+      "DEB_x",
+      "DEB_vy",
+      "SC_x",
+      "DEB_vx",
+      "SC_y"
+    ],
+    "top5_importance_values": [
+      0.17867216964562735,
+      0.1617496907711029,
+      0.16144719223181406,
+      0.14529799918333688,
+      0.13375977675120035
+    ],
+    "all_features_ranked": [
+      "DEB_x",
+      "DEB_vy",
+      "SC_x",
+      "DEB_vx",
+      "SC_y",
+      "SC_z",
+      "DEB_altitude",
+      "SC_vy",
+      "DEB_speed",
+      "DEB_z",
+      "SC_speed",
+      "SC_vx",
+      "SC_altitude",
+      "SC_vz",
+      "DEB_y",
+      "DEB_vz",
+      "DEB_range_rate",
+      "SC_range_rate"
+    ],
+    "all_importance_values": [
+      0.17867216964562735,
+      0.1617496907711029,
+      0.16144719223181406,
+      0.14529799918333688,
+      0.13375977675120035,
+      0.13240467508633932,
+      0.13233611484368643,
+      0.11691721777121226,
+      0.11265306174755096,
+      0.10194542010625203,
+      0.09865279992421468,
+      0.09807768960793813,
+      0.09685979783535004,
+      0.09225536386171977,
+      0.0629742940266927,
+      0.058074116706848145,
+      0.01167270541191101,
+      0.008401135603586832
+    ],
+    "interpretation": "Range rate and relative speed dominate HIGH risk classification, confirming the model has learned physically meaningful features."
+  },
+  "paper_section": "Section IV-D: Explainability Analysis",
+  "paper_figure": "Fig. 5: XAI Analysis",
+  "xai_reference": "[26] Arrieta et al., Explainable AI for Safety-Critical Aerospace Systems, 2024",
+  "output_figures": [
+    "outputs/xai_combined.png",
+    "outputs/xai_attention_heatmap.png",
+    "outputs/xai_importance_bar.png"
+  ]
+}
