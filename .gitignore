@@ -1,6 +1,24 @@
-.env
-backend/data/tle/*.json
-backend/data/runtime/*
+# Python
+.venv/
 __pycache__/
-*.py[cod]
-.DS_Store
+*.pyc
+
+# VS Code
+.vscode/
+
+# Local environment
+.env
+
+# Raw datasets
+data/raw/
+
+# Generated processed data
+data/processed/*.npy
+data/processed/*.parquet
+
+# Trained models
+models/*.pt
+models/*.pkl
+
+# Node modules
+frontend/node_modules/
