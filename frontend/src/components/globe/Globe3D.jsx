@@ -1,529 +1,664 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { R_EARTH, RISK_COLOR } from "../../utils/orbital";
+
+const R_EARTH    = 6371;
+const RISK_COLOR = {
+  HIGH: "#ef4444",
+  MED:  "#f97316",
+  LOW:  "#3b82f6",
+};
+
+const API_BASE =
+  import.meta.env.VITE_API_URL ||
+  "http://localhost:8000";
 
 export default function Globe3D({
-  objects, conjunctions,
-  showCones, showTrails, showLabels,
-  selectedObject, onSelectObject,
-  trailObjects, filterRisk, filterType,
+  objects       = [],
+  conjunctions  = [],
+  showCones     = true,
+  selectedObject= null,
+  onSelectObject= () => {},
+  filterRisk    = "ALL",
+  filterType    = "ALL",
 }) {
   const mountRef = useRef(null);
-  const sceneRef = useRef(null);
-  const stateRef = useRef({
-    objects, conjunctions, showCones,
-    showTrails, showLabels, selectedObject,
-    trailObjects, filterRisk, filterType,
-  });
+  const sceneRef = useRef({});
 
+  // Rebuild points when data changes
   useEffect(() => {
-    stateRef.current = {
-      objects, conjunctions, showCones,
-      showTrails, showLabels, selectedObject,
-      trailObjects, filterRisk, filterType,
-    };
-  });
+    if (!sceneRef.current.buildPoints) return;
+    let filtered = objects;
+    if (filterRisk !== "ALL") {
+      filtered = filtered.filter(
+        o => o.risk === filterRisk
+      );
+    }
+    if (filterType !== "ALL") {
+      filtered = filtered.filter(
+        o => o.type === filterType
+      );
+    }
+    sceneRef.current.buildPoints(filtered);
+  }, [objects, filterRisk, filterType]);
 
+  // Rebuild conjunction lines when data changes
+  useEffect(() => {
+    const cg = sceneRef.current.conjGroup;
+    if (!cg) return;
+    cg.clear();
+    conjunctions
+      .filter(c => c.risk === "HIGH")
+      .slice(0, 60)
+      .forEach(c => {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute(
+          "position",
+          new THREE.BufferAttribute(
+            new Float32Array([
+              c.x1,c.y1,c.z1,
+              c.x2,c.y2,c.z2
+            ]), 3
+          )
+        );
+        cg.add(new THREE.Line(
+          g,
+          new THREE.LineBasicMaterial({
+            color:       "#ef4444",
+            transparent: true,
+            opacity:     0.55,
+          })
+        ));
+      });
+  }, [conjunctions]);
+
+  // Main Three.js setup — runs once
   useEffect(() => {
     const mount = mountRef.current;
-    const W = mount.clientWidth, H = mount.clientHeight;
+    if (!mount) return;
 
-    // ── Renderer ─────────────────────────────────────
+    const W = mount.clientWidth  || 800;
+    const H = mount.clientHeight || 600;
+
+    // ── Renderer ──────────────────────────────────
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: "high-performance",
     });
     renderer.setSize(W, H);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.toneMapping      = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, 2)
+    );
+    renderer.toneMapping =
+      THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
     mount.appendChild(renderer.domElement);
 
-    // ── Scene ─────────────────────────────────────────
-    const scene  = new THREE.Scene();
+    // ── Scene + Camera ─────────────────────────────
+    const scene = new THREE.Scene();
     scene.background = new THREE.Color("#000208");
-    const camera = new THREE.PerspectiveCamera(45, W/H, 50, 300000);
+
+    const camera = new THREE.PerspectiveCamera(
+      45, W / H, 50, 500000
+    );
     camera.position.set(0, 5000, 22000);
     camera.lookAt(0, 0, 0);
 
-    // ── Orbit controls ────────────────────────────────
-    let isDragging = false, lastX = 0, lastY = 0;
-    let sph = { theta: 0.4, phi: 1.1, r: 22000 };
+    // ── Orbit Controls ─────────────────────────────
+    let drag = false;
+    let lastX = 0;
+    let lastY = 0;
+    let sph   = { theta: 0.4, phi: 1.1, r: 22000 };
+
     const updateCam = () => {
       camera.position.set(
-        sph.r * Math.sin(sph.phi) * Math.sin(sph.theta),
+        sph.r * Math.sin(sph.phi) *
+          Math.sin(sph.theta),
         sph.r * Math.cos(sph.phi),
-        sph.r * Math.sin(sph.phi) * Math.cos(sph.theta),
+        sph.r * Math.sin(sph.phi) *
+          Math.cos(sph.theta)
       );
       camera.lookAt(0, 0, 0);
     };
     updateCam();
+
     const el = renderer.domElement;
-    el.addEventListener("mousedown", e => {
-      isDragging = true;
-      lastX = e.clientX; lastY = e.clientY;
-    });
-    window.addEventListener("mouseup",   () => isDragging = false);
-    window.addEventListener("mousemove", e => {
-      if (!isDragging) return;
+
+    const onMouseDown = e => {
+      drag  = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    };
+    const onMouseUp = () => { drag = false; };
+    const onMouseMove = e => {
+      if (!drag) return;
       sph.theta -= (e.clientX - lastX) * 0.004;
-      sph.phi    = Math.max(0.1, Math.min(
-        Math.PI - 0.1, sph.phi - (e.clientY - lastY) * 0.004
+      sph.phi    = Math.max(0.05, Math.min(
+        Math.PI - 0.05,
+        sph.phi - (e.clientY - lastY) * 0.004
       ));
-      lastX = e.clientX; lastY = e.clientY;
+      lastX = e.clientX;
+      lastY = e.clientY;
       updateCam();
-    });
-    el.addEventListener("wheel", e => {
-      sph.r = Math.max(7200, Math.min(60000, sph.r + e.deltaY * 8));
+    };
+    const onWheel = e => {
+      sph.r = Math.max(
+        7000,
+        Math.min(80000, sph.r + e.deltaY * 10)
+      );
       updateCam();
-    });
-    window.addEventListener("keydown", e => {
+    };
+    const onKeyDown = e => {
       if (e.key === "r" || e.key === "R") {
         sph = { theta: 0.4, phi: 1.1, r: 22000 };
         updateCam();
       }
-    });
+    };
 
-    // ── Stars ─────────────────────────────────────────
+    el.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("mouseup",   onMouseUp);
+    window.addEventListener("mousemove", onMouseMove);
+    el.addEventListener("wheel",   onWheel);
+    window.addEventListener("keydown", onKeyDown);
+
+    // ── Stars ──────────────────────────────────────
     const starGeo = new THREE.BufferGeometry();
-    const starPos = new Float32Array(6000);
-    for (let i = 0; i < 6000; i += 3) {
-      const t = Math.random()*Math.PI*2;
+    const starPos = new Float32Array(9000);
+    for (let i = 0; i < 9000; i += 3) {
+      const t = Math.random() * Math.PI * 2;
       const p = Math.acos(2*Math.random()-1);
-      const r = 120000 + Math.random()*30000;
+      const r = 150000 + Math.random() * 50000;
       starPos[i]   = r*Math.sin(p)*Math.cos(t);
       starPos[i+1] = r*Math.sin(p)*Math.sin(t);
       starPos[i+2] = r*Math.cos(p);
     }
-    starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-    scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({
-      color: "#ffffff", size: 70, sizeAttenuation: true, transparent: true, opacity: 0.85,
-    })));
+    starGeo.setAttribute(
+      "position",
+      new THREE.BufferAttribute(starPos, 3)
+    );
+    scene.add(new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({
+        color:          "#ffffff",
+        size:           80,
+        sizeAttenuation:true,
+        transparent:    true,
+        opacity:        0.85,
+      })
+    ));
 
-    // ── Earth with NASA textures ───────────────────────
-    const loader = new THREE.TextureLoader();
-    let earthMesh, cloudMesh;
+    // ── Earth — load via backend proxy ─────────────
+    const loader    = new THREE.TextureLoader();
+    let   earthMesh = null;
+    let   cloudMesh = null;
 
-    const buildEarth = (dayTex, nightTex, cloudTex, normalTex, specTex) => {
-      // Earth body
-      const earthGeo = new THREE.SphereGeometry(R_EARTH, 80, 80);
-      const earthMat = new THREE.MeshPhongMaterial({
+    const buildEarthWithTextures = (
+      dayTex, nightTex
+    ) => {
+      // Remove old earth if exists
+      if (earthMesh) scene.remove(earthMesh);
+
+      const geo = new THREE.SphereGeometry(
+        R_EARTH, 72, 72
+      );
+      const mat = new THREE.MeshPhongMaterial({
         map:               dayTex,
-        normalMap:         normalTex,
-        normalScale:       new THREE.Vector2(0.85, 0.85),
-        specularMap:       specTex,
-        specular:          new THREE.Color("#336699"),
-        shininess:         28,
-        emissiveMap:       nightTex,
-        emissive:          new THREE.Color("#ffffff"),
-        emissiveIntensity: 0.55,
+        emissiveMap:       nightTex || dayTex,
+        emissive:          new THREE.Color(
+          "#ffffff"
+        ),
+        emissiveIntensity: nightTex ? 0.5 : 0.0,
+        specular:          new THREE.Color(
+          "#336699"
+        ),
+        shininess: 25,
       });
-      earthMesh = new THREE.Mesh(earthGeo, earthMat);
+      earthMesh = new THREE.Mesh(geo, mat);
       scene.add(earthMesh);
-
-      // Cloud layer
-      const cloudGeo = new THREE.SphereGeometry(R_EARTH * 1.005, 64, 64);
-      const cloudMat = new THREE.MeshPhongMaterial({
-        map:         cloudTex,
-        transparent: true,
-        opacity:     0.38,
-        depthWrite:  false,
-        blending:    THREE.NormalBlending,
-      });
-      cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
-      scene.add(cloudMesh);
+      console.log("Earth texture loaded");
     };
 
-    // Try NASA textures, fallback to procedural
-    Promise.all([
-      loadTexture(loader, "/textures/earth_day.jpg"),
-      loadTexture(loader, "/textures/earth_night.jpg"),
-      loadTexture(loader, "/textures/earth_clouds.jpg"),
-      loadTexture(loader, "/textures/earth_normal.jpg"),
-      loadTexture(loader, "/textures/earth_specular.jpg"),
-    ]).then(([day, night, cloud, normal, spec]) => {
-      buildEarth(day, night, cloud, normal, spec);
-    }).catch(() => {
-      // Procedural fallback
-      const { mesh, clouds } = buildProceduralEarth();
-      earthMesh  = mesh;
-      cloudMesh  = clouds;
-      scene.add(earthMesh);
+    const buildProceduralEarth = () => {
+      const tc   = document.createElement("canvas");
+      tc.width   = 2048;
+      tc.height  = 1024;
+      const tctx = tc.getContext("2d");
+
+      // Ocean
+      const og = tctx.createLinearGradient(
+        0, 0, 0, 1024
+      );
+      og.addColorStop(0,   "#0d3a70");
+      og.addColorStop(0.3, "#0e5090");
+      og.addColorStop(0.7, "#0e4f90");
+      og.addColorStop(1,   "#083060");
+      tctx.fillStyle = og;
+      tctx.fillRect(0, 0, 2048, 1024);
+
+      // Continents
+      tctx.fillStyle = "#2d7a3a";
+      const conts = [
+        // Americas
+        [350, 280, 120, 200, -0.2],
+        [380, 500, 90,  180, -0.1],
+        // Europe/Africa
+        [900, 250, 100, 160, 0.1],
+        [950, 430, 90,  260, 0.05],
+        // Asia
+        [1150, 230, 280, 200, 0.15],
+        [1350, 350, 160, 150, 0.1],
+        // Australia
+        [1420, 580, 120, 90, 0.2],
+      ];
+      conts.forEach(([x,y,rw,rh,rot]) => {
+        tctx.beginPath();
+        tctx.ellipse(
+          x, y, rw, rh, rot, 0, Math.PI*2
+        );
+        tctx.fill();
+        tctx.strokeStyle = "#1a5c24";
+        tctx.lineWidth   = 2;
+        tctx.stroke();
+      });
+
+      // Ice caps
+      tctx.fillStyle = "#e8f4ff";
+      tctx.fillRect(0, 0,    2048, 60);
+      tctx.fillRect(0, 960,  2048, 64);
+
+      // Grid lines
+      tctx.strokeStyle = "rgba(0,180,255,0.06)";
+      tctx.lineWidth   = 1;
+      for (let x = 0; x < 2048; x += 2048/12) {
+        tctx.beginPath();
+        tctx.moveTo(x, 0);
+        tctx.lineTo(x, 1024);
+        tctx.stroke();
+      }
+      for (let y = 0; y < 1024; y += 1024/6) {
+        tctx.beginPath();
+        tctx.moveTo(0, y);
+        tctx.lineTo(2048, y);
+        tctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(tc);
+      buildEarthWithTextures(tex, null);
+    };
+
+    // Build procedural Earth immediately
+    // (shows while NASA texture loads)
+    buildProceduralEarth();
+
+    // Then load real NASA texture via proxy
+    const dayUrl   = `${API_BASE}/proxy/earth-texture`;
+    const nightUrl = `${API_BASE}/proxy/earth-night`;
+
+    loader.load(
+      dayUrl,
+      (dayTex) => {
+        loader.load(
+          nightUrl,
+          (nightTex) => {
+            buildEarthWithTextures(dayTex, nightTex);
+          },
+          undefined,
+          () => {
+            buildEarthWithTextures(dayTex, null);
+          }
+        );
+      },
+      undefined,
+      (err) => {
+        console.log(
+          "NASA texture failed, using procedural"
+        );
+      }
+    );
+
+    // Cloud layer
+    const buildClouds = () => {
+      const cc   = document.createElement("canvas");
+      cc.width   = 1024;
+      cc.height  = 512;
+      const cctx = cc.getContext("2d");
+      cctx.fillStyle = "rgba(0,0,0,0)";
+      cctx.fillRect(0, 0, 1024, 512);
+      cctx.fillStyle = "rgba(255,255,255,0.22)";
+      for (let i = 0; i < 50; i++) {
+        cctx.beginPath();
+        cctx.ellipse(
+          Math.random()*1024,
+          Math.random()*512,
+          25 + Math.random()*90,
+          10 + Math.random()*30,
+          Math.random()*Math.PI,
+          0, Math.PI*2
+        );
+        cctx.fill();
+      }
+      cloudMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(
+          R_EARTH * 1.006, 64, 64
+        ),
+        new THREE.MeshPhongMaterial({
+          map:         new THREE.CanvasTexture(cc),
+          transparent: true,
+          opacity:     0.35,
+          depthWrite:  false,
+        })
+      );
       scene.add(cloudMesh);
-    });
+    };
+    buildClouds();
 
     // Atmosphere glow
-    const atmGeo = new THREE.SphereGeometry(R_EARTH * 1.025, 48, 48);
-    const atmMat = new THREE.ShaderMaterial({
-      vertexShader: `
-        varying vec3 vNormal;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);
-        }
-      `,
-      fragmentShader: `
-        varying vec3 vNormal;
-        void main() {
-          float intensity = pow(0.65 - dot(vNormal, vec3(0,0,1)), 3.0);
-          gl_FragColor = vec4(0.15, 0.45, 1.0, 1.0) * intensity;
-        }
-      `,
-      side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-      transparent: true,
-    });
-    scene.add(new THREE.Mesh(atmGeo, atmMat));
+    scene.add(new THREE.Mesh(
+      new THREE.SphereGeometry(
+        R_EARTH * 1.03, 48, 48
+      ),
+      new THREE.ShaderMaterial({
+        vertexShader: `
+          varying vec3 vNormal;
+          void main(){
+            vNormal = normalize(
+              normalMatrix * normal
+            );
+            gl_Position = projectionMatrix
+              * modelViewMatrix
+              * vec4(position,1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormal;
+          void main(){
+            float i = pow(
+              0.65 - dot(
+                vNormal, vec3(0.0,0.0,1.0)
+              ), 3.5
+            );
+            gl_FragColor = vec4(
+              0.15, 0.45, 1.0, 1.0
+            ) * i;
+          }
+        `,
+        side:        THREE.BackSide,
+        blending:    THREE.AdditiveBlending,
+        transparent: true,
+      })
+    ));
 
-    // ── Lighting ───────────────────────────────────────
-    scene.add(new THREE.AmbientLight("#334466", 0.35));
-    const sun = new THREE.DirectionalLight("#fffbe8", 2.0);
+    // ── Lighting ───────────────────────────────────
+    scene.add(new THREE.AmbientLight(
+      "#334466", 0.4
+    ));
+    const sun = new THREE.DirectionalLight(
+      "#fffbe8", 2.0
+    );
     sun.position.set(35000, 10000, 25000);
     scene.add(sun);
-    const fill = new THREE.DirectionalLight("#223355", 0.20);
+    const fill = new THREE.DirectionalLight(
+      "#223355", 0.2
+    );
     fill.position.set(-25000, -8000, -15000);
     scene.add(fill);
 
-    // ── Object points — GPU shader ─────────────────────
-    let ptPoints = null, ptGeo = null;
+    // ── Object Points — GPU Shader ─────────────────
+    let ptPoints = null;
+    let ptGeo    = null;
+
     const buildPoints = (objs) => {
-      if (ptPoints) { scene.remove(ptPoints); ptGeo?.dispose(); }
+      if (ptPoints) {
+        scene.remove(ptPoints);
+        if (ptGeo) ptGeo.dispose();
+        ptPoints = null;
+        ptGeo    = null;
+      }
+      if (!objs || objs.length === 0) return;
+
       const n    = objs.length;
       const pos  = new Float32Array(n * 3);
       const cols = new Float32Array(n * 3);
       const szs  = new Float32Array(n);
+
       objs.forEach((o, i) => {
-        pos[i*3]=o.x; pos[i*3+1]=o.y; pos[i*3+2]=o.z;
-        const c = new THREE.Color(RISK_COLOR[o.risk] || "#3b82f6");
-        cols[i*3]=c.r; cols[i*3+1]=c.g; cols[i*3+2]=c.b;
-        szs[i] = o.risk==="HIGH"?40:o.risk==="MED"?25:14;
+        pos[i*3]   = o.x || 0;
+        pos[i*3+1] = o.y || 0;
+        pos[i*3+2] = o.z || 0;
+
+        const hex = RISK_COLOR[o.risk] || "#3b82f6";
+        const col = new THREE.Color(hex);
+        cols[i*3]   = col.r;
+        cols[i*3+1] = col.g;
+        cols[i*3+2] = col.b;
+
+        szs[i] = (
+          o.risk === "HIGH" ? 45 :
+          o.risk === "MED"  ? 28 : 15
+        );
       });
+
       ptGeo = new THREE.BufferGeometry();
-      ptGeo.setAttribute("position", new THREE.BufferAttribute(pos,3));
-      ptGeo.setAttribute("color",    new THREE.BufferAttribute(cols,3));
-      ptGeo.setAttribute("size",     new THREE.BufferAttribute(szs,1));
+      ptGeo.setAttribute(
+        "position",
+        new THREE.BufferAttribute(pos, 3)
+      );
+      ptGeo.setAttribute(
+        "color",
+        new THREE.BufferAttribute(cols, 3)
+      );
+      ptGeo.setAttribute(
+        "size",
+        new THREE.BufferAttribute(szs, 1)
+      );
+
       const mat = new THREE.ShaderMaterial({
-        vertexShader:`
-          attribute float size; attribute vec3 color;
+        vertexShader: `
+          attribute float size;
+          attribute vec3  color;
+          varying   vec3  vColor;
+          void main(){
+            vColor = color;
+            vec4 mv = modelViewMatrix
+              * vec4(position, 1.0);
+            gl_PointSize =
+              size * (3500.0 / -mv.z);
+            gl_Position =
+              projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
           varying vec3 vColor;
           void main(){
-            vColor=color;
-            vec4 mv=modelViewMatrix*vec4(position,1.0);
-            gl_PointSize=size*(3200.0/-mv.z);
-            gl_Position=projectionMatrix*mv;
-          }`,
-        fragmentShader:`
-          varying vec3 vColor;
-          void main(){
-            vec2 uv=gl_PointCoord-0.5;
-            float d=length(uv);
-            if(d>0.5)discard;
-            float a=1.0-smoothstep(0.25,0.5,d);
-            float glow=1.0-smoothstep(0.0,0.5,d);
-            gl_FragColor=vec4(vColor+glow*0.4,a);
-          }`,
-        transparent:true, depthWrite:false,
-        vertexColors:true,
-        blending:THREE.AdditiveBlending,
+            vec2  uv = gl_PointCoord - 0.5;
+            float d  = length(uv);
+            if(d > 0.5) discard;
+            float a = 1.0 -
+              smoothstep(0.25, 0.5, d);
+            float g = 1.0 -
+              smoothstep(0.0,  0.5, d);
+            gl_FragColor = vec4(
+              vColor + g * 0.5, a
+            );
+          }
+        `,
+        transparent:  true,
+        depthWrite:   false,
+        vertexColors: true,
+        blending:     THREE.AdditiveBlending,
       });
+
       ptPoints = new THREE.Points(ptGeo, mat);
       ptPoints._objects = objs;
       scene.add(ptPoints);
     };
-    buildPoints(objects);
 
-    // ── Conjunction lines ──────────────────────────────
+    sceneRef.current.buildPoints = buildPoints;
+
+    // ── Conjunction Lines Group ────────────────────
     const conjGroup = new THREE.Group();
-    conjunctions.forEach(c => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(
-        new Float32Array([c.x1,c.y1,c.z1,c.x2,c.y2,c.z2]),3
-      ));
-      conjGroup.add(new THREE.Line(g, new THREE.LineBasicMaterial({
-        color:"#ef4444", transparent:true, opacity:0.4,
-      })));
-    });
     scene.add(conjGroup);
+    sceneRef.current.conjGroup = conjGroup;
 
-    // ── Orbital trails group ───────────────────────────
-    const trailGroup = new THREE.Group();
-    scene.add(trailGroup);
-
-    // ── PINN cones ─────────────────────────────────────
-    const coneGroup = new THREE.Group();
-    scene.add(coneGroup);
-
-    // ── Spacecraft ─────────────────────────────────────
-    const scGroup = new THREE.Group();
-    const scR     = R_EARTH + 420;
-    // Body
-    scGroup.add(new THREE.Mesh(
-      new THREE.ConeGeometry(85, 240, 6),
-      new THREE.MeshPhongMaterial({
-        color:"#00ff88", emissive:"#004422", emissiveIntensity:0.5
-      })
-    ));
-    // Solar panels
-    const panMat = new THREE.MeshPhongMaterial({
-      color:"#1d4ed8", emissive:"#0d2070", emissiveIntensity:0.3
-    });
-    [-330,330].forEach(px => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(520,8,130), panMat);
-      p.position.set(px,0,0);
-      scGroup.add(p);
-    });
-    // Glow halo
-    scGroup.add(new THREE.Mesh(
-      new THREE.SphereGeometry(280,16,16),
-      new THREE.MeshBasicMaterial({
-        color:"#00ff88", transparent:true,
-        opacity:0.06, side:THREE.BackSide
-      })
-    ));
-    scene.add(scGroup);
-
-    // ── Raycaster for click selection ──────────────────
+    // ── Raycaster for Click Selection ──────────────
     const raycaster = new THREE.Raycaster();
-    raycaster.params.Points.threshold = 180;
+    raycaster.params.Points.threshold = 200;
 
-    el.addEventListener("click", e => {
+    const onClick = e => {
       if (!ptPoints) return;
       const rect  = el.getBoundingClientRect();
       const mouse = new THREE.Vector2(
-        ((e.clientX-rect.left)/rect.width)*2-1,
-        -((e.clientY-rect.top)/rect.height)*2+1,
+        ((e.clientX-rect.left)/rect.width)  * 2 - 1,
+        -((e.clientY-rect.top)/rect.height) * 2 + 1
       );
       raycaster.setFromCamera(mouse, camera);
-      const hits = raycaster.intersectObject(ptPoints);
+      const hits = raycaster.intersectObject(
+        ptPoints
+      );
       if (hits.length > 0) {
-        const idx = hits[0].index;
-        const obj = ptPoints._objects?.[idx];
+        const obj = ptPoints._objects?.[
+          hits[0].index
+        ];
         if (obj) onSelectObject(obj);
       } else {
         onSelectObject(null);
       }
-    });
+    };
+    el.addEventListener("click", onClick);
 
-    // ── Hover tooltip ──────────────────────────────────
-    let hoverTimeout;
-    el.addEventListener("mousemove", e => {
-      clearTimeout(hoverTimeout);
-      hoverTimeout = setTimeout(() => {
+    // ── Hover Tooltip ──────────────────────────────
+    let hoverTm = null;
+    const onHover = e => {
+      clearTimeout(hoverTm);
+      hoverTm = setTimeout(() => {
         if (!ptPoints) return;
         const rect  = el.getBoundingClientRect();
         const mouse = new THREE.Vector2(
           ((e.clientX-rect.left)/rect.width)*2-1,
-          -((e.clientY-rect.top)/rect.height)*2+1,
+          -((e.clientY-rect.top)/rect.height)*2+1
         );
         raycaster.setFromCamera(mouse, camera);
-        const hits = raycaster.intersectObject(ptPoints);
-        const tip  = document.getElementById("og-tooltip");
+        const hits = raycaster.intersectObject(
+          ptPoints
+        );
+        const tip = document.getElementById(
+          "og-tooltip"
+        );
         if (!tip) return;
         if (hits.length > 0) {
-          const obj = ptPoints._objects?.[hits[0].index];
+          const obj = ptPoints._objects?.[
+            hits[0].index
+          ];
           if (obj) {
-            tip.style.display  = "block";
-            tip.style.left     = (e.clientX+14)+"px";
-            tip.style.top      = (e.clientY-8)+"px";
-            tip.innerHTML      =
-              `<div style="color:#00d4ff;font-weight:700">NORAD ${obj.id}</div>
-               <div style="color:#7ba8c0">${obj.type} · ${obj.alt}km</div>
-               <div style="color:${RISK_COLOR[obj.risk]};font-weight:700">${obj.risk} RISK</div>`;
+            tip.style.display = "block";
+            tip.style.left =
+              (e.clientX + 14) + "px";
+            tip.style.top  =
+              (e.clientY - 8)  + "px";
+            tip.innerHTML = `
+              <div style="color:#00d4ff;
+                font-weight:700;font-size:10px">
+                ${obj.name ||
+                  "NORAD " + obj.id}
+              </div>
+              <div style="color:#7ba8c0;
+                font-size:9px">
+                ${obj.type || "UNKNOWN"} ·
+                ${obj.alt || 0}km
+              </div>
+              <div style="color:#7ba8c0;
+                font-size:9px">
+                ${obj.lat || 0}° /
+                ${obj.lon || 0}°
+              </div>
+              <div style="color:${
+                RISK_COLOR[obj.risk] || "#3b82f6"
+              };font-weight:700;font-size:9px">
+                ${obj.risk || "LOW"} RISK
+              </div>
+            `;
           }
         } else {
           tip.style.display = "none";
         }
-      }, 80);
-    });
-
-    sceneRef.current = {
-      scene, camera, renderer, earthMesh,
-      cloudMesh, coneGroup, trailGroup,
-      ptPoints, ptGeo, buildPoints, scGroup,
+      }, 60);
     };
+    el.addEventListener("mousemove", onHover);
 
-    // ── Animate ────────────────────────────────────────
-    let animId, t = 0;
+    // ── Animation Loop ─────────────────────────────
+    let animId;
+    let t = 0;
+
     const animate = () => {
       animId = requestAnimationFrame(animate);
-      t += 0.016;
-      if (earthMesh)  earthMesh.rotation.y  += 0.000075;
-      if (cloudMesh)  cloudMesh.rotation.y  += 0.000110;
+      t     += 0.016;
 
-      // Orbit spacecraft (ISS: 92-min period)
-      scGroup.position.set(
-        scR * Math.cos(t * 0.0073),
-        scR * 0.098 * Math.sin(t * 0.0073 * 2),
-        scR * Math.sin(t * 0.0073),
-      );
-      scGroup.lookAt(0, 0, 0);
-
-      // Pulse PINN cones
-      coneGroup.children.forEach((c, i) => {
-        if (c.material?.opacity !== undefined)
-          c.material.opacity = 0.06+0.05*Math.abs(Math.sin(t*1.4+i));
-      });
+      if (earthMesh) {
+        earthMesh.rotation.y += 0.000072;
+      }
+      if (cloudMesh) {
+        cloudMesh.rotation.y += 0.000100;
+      }
 
       renderer.render(scene, camera);
     };
     animate();
 
-    // ── Resize ─────────────────────────────────────────
+    // ── Resize Observer ────────────────────────────
     const ro = new ResizeObserver(() => {
-      const w = mount.clientWidth, h = mount.clientHeight;
-      camera.aspect = w/h;
+      const w = mount.clientWidth;
+      const h = mount.clientHeight;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
     ro.observe(mount);
 
+    // ── Cleanup ────────────────────────────────────
     return () => {
       cancelAnimationFrame(animId);
+      clearTimeout(hoverTm);
       ro.disconnect();
-      clearTimeout(hoverTimeout);
+      el.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mouseup",   onMouseUp);
+      window.removeEventListener("mousemove", onMouseMove);
+      el.removeEventListener("wheel",   onWheel);
+      window.removeEventListener("keydown", onKeyDown);
+      el.removeEventListener("click",  onClick);
+      el.removeEventListener("mousemove", onHover);
       renderer.dispose();
-      if (mount.contains(renderer.domElement))
+      if (mount.contains(renderer.domElement)) {
         mount.removeChild(renderer.domElement);
-    };
-  }, []);
-
-  // Rebuild points when objects/filter change
-  useEffect(() => {
-    if (!sceneRef.current?.buildPoints) return;
-    let filtered = objects;
-    if (filterRisk !== "ALL")
-      filtered = filtered.filter(o => o.risk === filterRisk);
-    if (filterType !== "ALL")
-      filtered = filtered.filter(o => o.type === filterType);
-    sceneRef.current.buildPoints(filtered);
-  }, [objects, filterRisk, filterType]);
-
-  // PINN cones when showCones changes
-  useEffect(() => {
-    const { coneGroup, scene: sc } = sceneRef.current || {};
-    if (!coneGroup) return;
-    coneGroup.visible = showCones;
-    if (showCones && coneGroup.children.length === 0) {
-      objects.filter(o=>o.risk==="HIGH").slice(0,18).forEach(o => {
-        const p3  = new THREE.Vector3(o.x,o.y,o.z);
-        const vel = new THREE.Vector3(o.vx||0.5,o.vy||0.5,o.vz||0.5).normalize();
-        const end = p3.clone().addScaledVector(vel,950);
-        const cone = new THREE.Mesh(
-          new THREE.ConeGeometry(140,950,8,1,true),
-          new THREE.MeshBasicMaterial({
-            color:"#00d4ff",transparent:true,opacity:0.09,side:THREE.DoubleSide
-          })
-        );
-        cone.position.copy(p3).addScaledVector(vel,475);
-        cone.lookAt(end); cone.rotateX(Math.PI/2);
-        coneGroup.add(cone);
-        const lg=new THREE.BufferGeometry().setFromPoints([p3,end]);
-        const lm=new THREE.LineDashedMaterial({
-          color:"#00d4ff",transparent:true,opacity:0.5,dashSize:160,gapSize:90
-        });
-        const ln=new THREE.Line(lg,lm); ln.computeLineDistances();
-        coneGroup.add(ln);
-      });
-    }
-  }, [showCones, objects]);
-
-  // Orbital trails for selected / watchlist objects
-  useEffect(() => {
-    const { trailGroup } = sceneRef.current || {};
-    if (!trailGroup) return;
-    trailGroup.clear();
-    if (!showTrails) return;
-    const toShow = selectedObject
-      ? [selectedObject, ...objects.filter(o=>trailObjects.has(o.id))]
-      : objects.filter(o=>trailObjects.has(o.id));
-    toShow.slice(0,20).forEach(o => {
-      const pts = [];
-      const r   = Math.sqrt(o.x**2+o.y**2+o.z**2);
-      const n   = 120;
-      for (let i=0; i<=n; i++) {
-        const angle = (i/n)*Math.PI*2;
-        pts.push(new THREE.Vector3(
-          r*Math.cos(angle), o.y/r*r*0.1, r*Math.sin(angle)
-        ));
       }
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const col = o.id===selectedObject?.id?"#facc15":RISK_COLOR[o.risk];
-      trailGroup.add(new THREE.Line(geo, new THREE.LineBasicMaterial({
-        color:col, transparent:true, opacity:o.id===selectedObject?.id?0.8:0.35
-      })));
-    });
-  }, [selectedObject, trailObjects, showTrails, objects]);
+    };
+  }, []); // runs once only
 
   return (
     <>
-      <div ref={mountRef}
-           style={{position:"absolute",inset:0,width:"100%",height:"100%"}}/>
-      {/* Hover tooltip */}
-      <div id="og-tooltip" style={{
-        position:"fixed", display:"none",
-        background:"#020e1fee", border:"1px solid #00d4ff66",
-        borderRadius:4, padding:"6px 10px",
-        fontFamily:"'Courier New',monospace",
-        fontSize:9, pointerEvents:"none", zIndex:50,
-        backdropFilter:"blur(8px)",
-      }}/>
+      <div
+        ref={mountRef}
+        style={{
+          position: "absolute",
+          inset:    0,
+          width:    "100%",
+          height:   "100%",
+        }}
+      />
+      <div
+        id="og-tooltip"
+        style={{
+          position:       "fixed",
+          display:        "none",
+          background:     "rgba(2,14,31,0.95)",
+          border:         "1px solid #00d4ff66",
+          borderRadius:   4,
+          padding:        "7px 11px",
+          fontFamily:     "'Courier New',monospace",
+          pointerEvents:  "none",
+          zIndex:         50,
+          backdropFilter: "blur(8px)",
+          lineHeight:     1.6,
+        }}
+      />
     </>
   );
-}
-
-// Helper: load texture with timeout fallback
-function loadTexture(loader, url) {
-  return new Promise((res, rej) => {
-    const timer = setTimeout(() => rej("timeout"), 8000);
-    loader.load(
-      url,
-      tex => { clearTimeout(timer); res(tex); },
-      undefined,
-      () => { clearTimeout(timer); rej("error"); }
-    );
-  });
-}
-
-// Procedural Earth fallback
-function buildProceduralEarth() {
-  const tc=document.createElement("canvas");
-  tc.width=2048; tc.height=1024;
-  const tctx=tc.getContext("2d");
-  const og=tctx.createLinearGradient(0,0,0,1024);
-  og.addColorStop(0,"#0d3a70");og.addColorStop(0.5,"#0e4f90");og.addColorStop(1,"#083060");
-  tctx.fillStyle=og; tctx.fillRect(0,0,2048,1024);
-  tctx.fillStyle="#1a6b35";
-  [[900,250,280,350],[1150,280,380,420],[650,420,200,320],
-   [1350,360,260,300],[820,680,160,130],[480,290,110,190],
-   [1700,290,130,170]].forEach(([x,y,rw,rh])=>{
-    tctx.beginPath();tctx.ellipse(x,y,rw,rh,0.1,0,Math.PI*2);tctx.fill();
-  });
-  tctx.fillStyle="#ddeeff";
-  tctx.fillRect(0,0,2048,50); tctx.fillRect(0,970,2048,54);
-  const mesh=new THREE.Mesh(
-    new THREE.SphereGeometry(6371,64,64),
-    new THREE.MeshPhongMaterial({
-      map:new THREE.CanvasTexture(tc),
-      specular:new THREE.Color("#224488"),shininess:18,
-    })
-  );
-  const cc=document.createElement("canvas");
-  cc.width=1024;cc.height=512;
-  const cctx=cc.getContext("2d");
-  cctx.fillStyle="rgba(0,0,0,0)";cctx.fillRect(0,0,1024,512);
-  cctx.fillStyle="rgba(255,255,255,0.18)";
-  for(let i=0;i<40;i++){
-    cctx.beginPath();
-    cctx.ellipse(Math.random()*1024,Math.random()*512,
-      28+Math.random()*80,12+Math.random()*28,
-      Math.random()*Math.PI,0,Math.PI*2);
-    cctx.fill();
-  }
-  const clouds=new THREE.Mesh(
-    new THREE.SphereGeometry(6371*1.006,48,48),
-    new THREE.MeshPhongMaterial({
-      map:new THREE.CanvasTexture(cc),transparent:true,opacity:0.22,depthWrite:false
-    })
-  );
-  return { mesh, clouds };
 }
