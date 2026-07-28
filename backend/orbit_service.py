@@ -125,4 +125,67 @@ class OrbitService:
         return results[:limit]
 
 
+    def get_objects_by_ids(self, norad_ids: set[int]) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                dict(self._state_by_id[norad_id])
+                for norad_id in sorted(norad_ids)
+                if norad_id in self._state_by_id
+            ]
+
+    def get_stream_snapshot(
+        self,
+        max_objects: int,
+        object_types: set[str] | None = None,
+        selected_norad_ids: set[int] | None = None,
+    ) -> dict[str, Any]:
+        """Return an evenly sampled orbit snapshot plus guaranteed selected objects.
+
+        All Space-Track categories remain loaded in memory. Sampling only limits the
+        browser payload; selected objects are always included when available.
+        """
+        selected_norad_ids = selected_norad_ids or set()
+        normalized_types = {value.upper() for value in (object_types or set())}
+
+        with self._lock:
+            if normalized_types:
+                candidates = [
+                    item for item in self._states
+                    if str(item.get("object_type", "UNKNOWN")).upper() in normalized_types
+                ]
+            else:
+                candidates = list(self._states)
+
+            candidate_count = len(candidates)
+            if candidate_count <= max_objects:
+                sampled = list(candidates)
+            else:
+                step = candidate_count / max_objects
+                sampled = [candidates[int(index * step)] for index in range(max_objects)]
+
+            selected = [
+                self._state_by_id[norad_id]
+                for norad_id in sorted(selected_norad_ids)
+                if norad_id in self._state_by_id
+            ]
+
+            merged: dict[int, dict[str, Any]] = {
+                int(item["norad_id"]): dict(item) for item in sampled
+            }
+            for item in selected:
+                merged[int(item["norad_id"])] = dict(item)
+
+            return {
+                "epoch_utc": self._meta.get("last_propagation_utc"),
+                "source": self._meta.get("source"),
+                "total_available": self._meta.get("object_count", 0),
+                "filtered_available": candidate_count,
+                "streamed_count": len(merged),
+                "sampled": candidate_count > max_objects,
+                "object_types": sorted(normalized_types),
+                "selected_norad_ids": sorted(selected_norad_ids),
+                "objects": list(merged.values()),
+            }
+
+
 orbit_service = OrbitService()

@@ -1,4 +1,4 @@
-"""Configuration for ORBITGUARD Phase 1."""
+"""Configuration for ORBITGUARD Phases 1 and 2."""
 from __future__ import annotations
 
 import os
@@ -38,6 +38,7 @@ class Settings:
     startup_refresh: bool = os.getenv("STARTUP_REFRESH", "true").strip().lower() in {
         "1", "true", "yes", "on"
     }
+    websocket_max_objects: int = _positive_int("WEBSOCKET_MAX_OBJECTS", 5000)
     cors_origins_raw: str = os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     )
