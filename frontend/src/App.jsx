@@ -6,6 +6,7 @@ import ObjectPanel       from "./components/panels/ObjectPanel";
 import AlertPanel        from "./components/panels/AlertPanel";
 import ConjunctionPanel  from "./components/panels/ConjunctionPanel";
 import SettingsPanel     from "./components/panels/SettingsPanel";
+import HistoryPanel      from "./components/panels/HistoryPanel";
 import { useLiveData }    from "./hooks/useLiveData";
 import { useRealtime }    from "./hooks/useRealtime";
 import { runPipeline }    from "./api";
@@ -193,6 +194,9 @@ export default function App() {
                 conjunctions={conjunctions || []}
                 objects={objects || []}
                 onSelect={handleSelectObj} />;
+
+            case "history":
+              return <HistoryPanel />;
 
             case "settings":
               return <SettingsPanel

@@ -1,4 +1,4 @@
-"""Configuration for ORBITGUARD Phases 1 through 3."""
+"""Configuration for ORBITGUARD Phases 1 through 4."""
 from __future__ import annotations
 
 import os
@@ -23,6 +23,19 @@ def _positive_int(name: str, default: int) -> int:
     return value
 
 
+def _csv_ints(name: str) -> tuple[int, ...]:
+    values: list[int] = []
+    for raw in os.getenv(name, "").split(","):
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            values.append(int(raw))
+        except ValueError as exc:
+            raise RuntimeError(f"{name} must contain comma-separated integers.") from exc
+    return tuple(values)
+
+
 @dataclass(frozen=True)
 class Settings:
     project_root: Path = PROJECT_ROOT
@@ -44,9 +57,39 @@ class Settings:
     conjunction_low_km: float = float(os.getenv("CONJUNCTION_LOW_KM", "50"))
     conjunction_max_events: int = _positive_int("CONJUNCTION_MAX_EVENTS", 5000)
     conjunction_stream_limit: int = _positive_int("CONJUNCTION_STREAM_LIMIT", 500)
+
+    # Phase 4 database persistence. The application remains live if disabled.
+    database_enabled: bool = os.getenv("DATABASE_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    database_url: str = os.getenv("DATABASE_URL", "").strip()
+    database_pool_size: int = _positive_int("DATABASE_POOL_SIZE", 3)
+    database_max_overflow: int = _positive_int("DATABASE_MAX_OVERFLOW", 2)
+    database_snapshot_interval_seconds: int = _positive_int(
+        "DATABASE_SNAPSHOT_INTERVAL_SECONDS", 300
+    )
+    database_max_events_per_scan: int = _positive_int(
+        "DATABASE_MAX_EVENTS_PER_SCAN", 100
+    )
+    database_event_cooldown_seconds: int = _positive_int(
+        "DATABASE_EVENT_COOLDOWN_SECONDS", 300
+    )
+    database_persist_risks_raw: str = os.getenv(
+        "DATABASE_PERSIST_RISKS", "HIGH,MED"
+    )
+    database_watch_norad_ids: tuple[int, ...] = _csv_ints("DATABASE_WATCH_NORAD_IDS")
+
     cors_origins_raw: str = os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     )
+
+    @property
+    def database_persist_risks(self) -> tuple[str, ...]:
+        return tuple(
+            value.strip().upper()
+            for value in self.database_persist_risks_raw.split(",")
+            if value.strip()
+        )
 
     @property
     def cors_origins(self) -> list[str]:

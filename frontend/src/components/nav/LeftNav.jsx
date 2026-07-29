@@ -28,6 +28,7 @@ const S = {
 const MENU = [
   { id:"dashboard",    icon:"⬟", label:"HOME"   },
   { id:"conjunctions", icon:"⚠",  label:"CONJ"   },
+  { id:"history",      icon:"▤",  label:"HIST"   },
   { id:"satellites",   icon:"◉",  label:"SATS"   },
   { id:"debris",       icon:"✦",  label:"DEBRIS" },
   { id:"starlink",     icon:"★",  label:"STRLNK" },

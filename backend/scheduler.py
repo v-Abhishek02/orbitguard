@@ -8,6 +8,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from backend.config import settings
 from backend.conjunction_service import conjunction_service
+from backend.database_service import database_service
 from backend.orbit_service import orbit_service
 
 LOGGER = logging.getLogger(__name__)
@@ -17,6 +18,9 @@ scheduler = BackgroundScheduler(timezone="UTC", daemon=True)
 def _safe_scan() -> None:
     try:
         result = conjunction_service.scan_now()
+        database_service.persist_scan(
+            conjunction_service.get_events(limit=settings.conjunction_max_events)
+        )
         LOGGER.info(
             "Conjunction screening complete: %s events (%s high, %s medium, %s low)",
             result["event_count"],

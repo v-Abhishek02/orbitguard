@@ -29,3 +29,5 @@ phase2_backup/
 phase2_backup/
 
 backend/data/tle/latest_tles.json
+# Local Phase 3 backup
+phase3_backup/
