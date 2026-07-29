@@ -1,4 +1,4 @@
-"""ORBITGUARD Phase 1 + Phase 2 FastAPI application."""
+"""ORBITGUARD Phase 1 + Phase 2 + Phase 3 FastAPI application."""
 from __future__ import annotations
 
 import logging
@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import settings
+from backend.conjunction_routes import router as conjunction_router
+from backend.conjunction_service import conjunction_service
 from backend.live_routes import router as live_router
 from backend.orbit_service import orbit_service
 from backend.scheduler import start_scheduler, stop_scheduler
@@ -24,16 +26,21 @@ LOGGER = logging.getLogger(__name__)
 async def lifespan(_: FastAPI):
     LOGGER.info("Initializing Space-Track cache and SGP4 state")
     orbit_service.initialize()
+    LOGGER.info("Running initial KD-Tree conjunction screen")
+    conjunction_service.scan_now()
     start_scheduler()
-    LOGGER.info("ORBITGUARD Phase 2 ready")
+    LOGGER.info("ORBITGUARD Phase 3 ready")
     yield
     stop_scheduler()
 
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="2.0.0-phase2",
-    description="Space-Track ingestion, SGP4 propagation, and WebSocket streaming.",
+    version="3.0.0-phase3",
+    description=(
+        "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
+        "instantaneous KD-Tree conjunction screening."
+    ),
     lifespan=lifespan,
 )
 app.add_middleware(
@@ -44,6 +51,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(live_router)
+app.include_router(conjunction_router)
 app.include_router(websocket_router)
 
 
@@ -51,14 +59,20 @@ app.include_router(websocket_router)
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": 2,
+        "phase": 3,
         "docs": "/docs",
         "status": "/api/v1/live/status",
+        "conjunctions": "/api/v1/conjunctions",
         "websocket": "/api/v1/ws/orbits",
     }
 
 
 @app.get("/health")
 def health() -> dict:
-    status = orbit_service.status()
-    return {"ok": bool(status.get("ready")), "status": status}
+    orbit_status = orbit_service.status()
+    conjunction_status = conjunction_service.status()
+    return {
+        "ok": bool(orbit_status.get("ready") and conjunction_status.get("ready")),
+        "orbit": orbit_status,
+        "conjunctions": conjunction_status,
+    }

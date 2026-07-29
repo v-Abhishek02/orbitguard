@@ -19,10 +19,11 @@ export function useOrbitWebSocket({
   const socketRef = useRef(null);
   const retryTimerRef = useRef(null);
   const retryCountRef = useRef(0);
-  const mountedRef = useRef(false);
 
   const [connectionState, setConnectionState] = useState("idle");
   const [objects, setObjects] = useState([]);
+  const [conjunctions, setConjunctions] = useState([]);
+  const [conjunctionMeta, setConjunctionMeta] = useState(null);
   const [streamMeta, setStreamMeta] = useState(null);
   const [backendStatus, setBackendStatus] = useState(null);
   const [lastMessageAt, setLastMessageAt] = useState(null);
@@ -53,13 +54,13 @@ export function useOrbitWebSocket({
     window.clearTimeout(retryTimerRef.current);
     const socket = socketRef.current;
     socketRef.current = null;
-    if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "Client close");
+    if (socket && socket.readyState < WebSocket.CLOSING) {
+      socket.close(1000, "Client close");
+    }
   }, []);
 
   useEffect(() => {
-    mountedRef.current = true;
-    if (!enabled) return () => { mountedRef.current = false; };
-
+    if (!enabled) return undefined;
     let cancelled = false;
 
     const connect = () => {
@@ -81,11 +82,20 @@ export function useOrbitWebSocket({
         try {
           const message = JSON.parse(event.data);
           setLastMessageAt(new Date());
+
           if (message.type === "orbit_snapshot") {
             setObjects(message.objects ?? []);
+            setConjunctions(message.conjunctions ?? []);
+            setConjunctionMeta(message.conjunction_meta ?? null);
             setStreamMeta(message);
+          } else if (message.type === "conjunction_snapshot") {
+            setConjunctions(message.events ?? []);
+            setConjunctionMeta(message.meta ?? null);
           } else if (message.type === "heartbeat") {
             setBackendStatus(message.status ?? null);
+            if (message.conjunction_status) {
+              setConjunctionMeta(message.conjunction_status);
+            }
           } else if (message.type === "error") {
             setError(message.message ?? "WebSocket server error");
           }
@@ -112,7 +122,6 @@ export function useOrbitWebSocket({
     connect();
     return () => {
       cancelled = true;
-      mountedRef.current = false;
       close();
     };
   }, [enabled, url, close]);
@@ -125,12 +134,15 @@ export function useOrbitWebSocket({
     connectionState,
     isConnected: connectionState === "connected",
     objects,
+    conjunctions,
+    conjunctionMeta,
     streamMeta,
     backendStatus,
     lastMessageAt,
     error,
     send,
     requestSnapshot: () => send({ action: "snapshot" }),
+    requestConjunctions: () => send({ action: "conjunctions" }),
     ping: () => send({ action: "ping" }),
     close,
   };

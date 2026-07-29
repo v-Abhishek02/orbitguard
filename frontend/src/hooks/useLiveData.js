@@ -1,10 +1,5 @@
-/**
- * ORBITGUARD Phase 2 live-data adapter.
- *
- * Keeps the existing App.jsx API unchanged while consuming the new
- * /api/v1/ws/orbits WebSocket protocol from the Phase 2 backend.
- */
-import { useCallback, useMemo, useState } from "react";
+/** ORBITGUARD Phase 3 live-data adapter. */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_TYPES, useOrbitWebSocket } from "./useOrbitWebSocket";
 
 function normalizeObject(item) {
@@ -28,7 +23,31 @@ function normalizeObject(item) {
   };
 }
 
-function buildStats(streamMeta, backendStatus, objects) {
+function normalizeConjunction(event) {
+  const first = event.object1 || {};
+  const second = event.object2 || {};
+  return {
+    ...event,
+    id: event.event_id,
+    obj1: first.norad_id,
+    obj2: second.norad_id,
+    name1: first.name,
+    name2: second.name,
+    type1: first.object_type,
+    type2: second.object_type,
+    miss: event.miss_distance_km,
+    relativeSpeed: event.relative_velocity_km_s,
+    risk: event.risk === "MEDIUM" ? "MED" : event.risk,
+    x1: first.x_km,
+    y1: first.y_km,
+    z1: first.z_km,
+    x2: second.x_km,
+    y2: second.y_km,
+    z2: second.z_km,
+  };
+}
+
+function buildStats(streamMeta, backendStatus, conjunctionMeta, objects) {
   const total = streamMeta?.total_available ?? backendStatus?.object_count ?? objects.length;
   return {
     ...(backendStatus || {}),
@@ -38,11 +57,13 @@ function buildStats(streamMeta, backendStatus, objects) {
     filtered_available: streamMeta?.filtered_available ?? total,
     sampled: Boolean(streamMeta?.sampled),
     source: streamMeta?.source ?? backendStatus?.source ?? "spacetrack",
-    last_propagation_utc:
-      streamMeta?.epoch_utc ?? backendStatus?.last_propagation_utc ?? null,
-    high: objects.filter((item) => item.risk === "HIGH").length,
-    med: objects.filter((item) => item.risk === "MED" || item.risk === "MEDIUM").length,
-    low: objects.filter((item) => item.risk === "LOW").length,
+    last_propagation_utc: streamMeta?.epoch_utc ?? backendStatus?.last_propagation_utc ?? null,
+    conjunctions: conjunctionMeta?.event_count ?? 0,
+    high: conjunctionMeta?.high_count ?? 0,
+    med: conjunctionMeta?.medium_count ?? 0,
+    low: conjunctionMeta?.low_count ?? 0,
+    conjunction_scan_latency_ms: conjunctionMeta?.scan_latency_ms ?? null,
+    conjunction_assessment_epoch_utc: conjunctionMeta?.assessment_epoch_utc ?? null,
   };
 }
 
@@ -53,6 +74,7 @@ export function useLiveData({
   intervalSeconds = 5,
 } = {}) {
   const [alerts, setAlerts] = useState([]);
+  const seenHighEventsRef = useRef(new Set());
 
   const addAlert = useCallback((msg, type = "info", data = {}) => {
     const timestamp = new Date().toUTCString().slice(17, 25);
@@ -66,11 +88,14 @@ export function useLiveData({
     connectionState,
     isConnected,
     objects: rawObjects,
+    conjunctions: rawConjunctions,
+    conjunctionMeta,
     streamMeta,
     backendStatus,
     lastMessageAt,
     error,
     requestSnapshot,
+    requestConjunctions,
     ping,
     send,
     close,
@@ -81,30 +106,47 @@ export function useLiveData({
     intervalSeconds,
   });
 
-  const objects = useMemo(
-    () => rawObjects.map(normalizeObject),
-    [rawObjects]
+  const objects = useMemo(() => rawObjects.map(normalizeObject), [rawObjects]);
+  const conjunctions = useMemo(
+    () => rawConjunctions.map(normalizeConjunction),
+    [rawConjunctions]
   );
+
+  useEffect(() => {
+    const nextSeen = new Set(seenHighEventsRef.current);
+    conjunctions
+      .filter((event) => event.risk === "HIGH")
+      .slice(0, 10)
+      .forEach((event) => {
+        if (!event.id || nextSeen.has(event.id)) return;
+        nextSeen.add(event.id);
+        addAlert(
+          `HIGH conjunction ${event.obj1} ↔ ${event.obj2} at ${Number(event.miss).toFixed(3)} km`,
+          "danger",
+          event
+        );
+      });
+    seenHighEventsRef.current = nextSeen;
+  }, [conjunctions, addAlert]);
 
   const stats = useMemo(
-    () => buildStats(streamMeta, backendStatus, objects),
-    [streamMeta, backendStatus, objects]
+    () => buildStats(streamMeta, backendStatus, conjunctionMeta, objects),
+    [streamMeta, backendStatus, conjunctionMeta, objects]
   );
-
-  const wsStatus = connectionState === "connected" ? "live" : connectionState;
 
   return {
     objects,
-    conjunctions: [],
+    conjunctions,
     stats,
     alerts,
     addAlert,
-    wsStatus,
+    wsStatus: connectionState === "connected" ? "live" : connectionState,
     lastUpdate: lastMessageAt ? lastMessageAt.toISOString() : "",
-    scanCount: 0,
+    scanCount: conjunctionMeta?.event_count ?? 0,
     isLive: isConnected,
     wsError: error,
     requestSnapshot,
+    requestConjunctions,
     ping,
     send,
     close,

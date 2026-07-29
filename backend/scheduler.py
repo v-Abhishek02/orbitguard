@@ -1,4 +1,4 @@
-"""Background refresh and propagation jobs."""
+"""Background refresh, propagation, and conjunction-screening jobs."""
 from __future__ import annotations
 
 import logging
@@ -7,16 +7,32 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 
 from backend.config import settings
+from backend.conjunction_service import conjunction_service
 from backend.orbit_service import orbit_service
 
 LOGGER = logging.getLogger(__name__)
 scheduler = BackgroundScheduler(timezone="UTC", daemon=True)
 
 
+def _safe_scan() -> None:
+    try:
+        result = conjunction_service.scan_now()
+        LOGGER.info(
+            "Conjunction screening complete: %s events (%s high, %s medium, %s low)",
+            result["event_count"],
+            result["high_count"],
+            result["medium_count"],
+            result["low_count"],
+        )
+    except Exception:
+        LOGGER.exception("Scheduled conjunction screening failed")
+
+
 def _safe_refresh() -> None:
     try:
         result = orbit_service.refresh_tles()
         LOGGER.info("Space-Track refresh complete: %s records", result["tle_count"])
+        _safe_scan()
     except Exception:
         LOGGER.exception("Scheduled Space-Track refresh failed")
 
@@ -28,6 +44,7 @@ def _safe_propagate() -> None:
             "Propagation complete: %s objects in %s ms",
             result["object_count"], result["propagation_latency_ms"],
         )
+        _safe_scan()
     except Exception:
         LOGGER.exception("Scheduled SGP4 propagation failed")
 
@@ -46,7 +63,7 @@ def start_scheduler() -> None:
     scheduler.add_job(
         _safe_propagate,
         IntervalTrigger(seconds=settings.propagation_interval_seconds),
-        id="propagate-live-orbits",
+        id="propagate-and-screen-live-orbits",
         replace_existing=True,
         coalesce=True,
         max_instances=1,

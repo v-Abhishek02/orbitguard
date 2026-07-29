@@ -1,4 +1,4 @@
-"""Phase 2 WebSocket routes for live orbit streaming."""
+"""Phase 2/3 WebSocket routes for live orbit and conjunction streaming."""
 from __future__ import annotations
 
 import asyncio
@@ -8,11 +8,12 @@ from typing import Any
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from backend.config import settings
+from backend.conjunction_service import conjunction_service
 from backend.orbit_service import orbit_service
 from backend.websocket_manager import WebSocketClient, utc_now_iso, websocket_manager
 
 LOGGER = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/v1/ws", tags=["Phase 2: WebSocket streaming"])
+router = APIRouter(prefix="/api/v1/ws", tags=["Phase 2/3: Live streaming"])
 
 ALLOWED_OBJECT_TYPES = {"PAYLOAD", "DEBRIS", "ROCKET BODY", "UNKNOWN", "TBA"}
 
@@ -45,69 +46,84 @@ def _bounded_float(value: Any, default: float, minimum: float, maximum: float) -
 
 
 async def _snapshot_payload(client: WebSocketClient) -> dict[str, Any]:
-    snapshot = await asyncio.to_thread(
-        orbit_service.get_stream_snapshot,
-        client.max_objects,
-        client.object_types,
-        client.selected_norad_ids,
+    orbit_snapshot, conjunction_snapshot = await asyncio.gather(
+        asyncio.to_thread(
+            orbit_service.get_stream_snapshot,
+            client.max_objects,
+            client.object_types,
+            client.selected_norad_ids,
+        ),
+        asyncio.to_thread(
+            conjunction_service.get_stream_snapshot,
+            settings.conjunction_stream_limit,
+        ),
     )
     return {
         "type": "orbit_snapshot",
         "sent_at_utc": utc_now_iso(),
         "client_id": client.client_id,
-        **snapshot,
+        **orbit_snapshot,
+        "conjunctions": conjunction_snapshot["events"],
+        "conjunction_meta": conjunction_snapshot["meta"],
     }
 
 
 async def _send_snapshot(client: WebSocketClient, force: bool = False) -> bool:
-    status = orbit_service.status()
-    epoch = status.get("last_propagation_utc")
-    if not force and epoch == client.last_epoch_sent:
+    orbit_epoch = orbit_service.status().get("last_propagation_utc")
+    conjunction_epoch = conjunction_service.status().get("last_scan_utc")
+    combined_epoch = f"{orbit_epoch}|{conjunction_epoch}"
+    if not force and combined_epoch == client.last_epoch_sent:
         return False
     payload = await _snapshot_payload(client)
     await websocket_manager.send(client, payload)
-    client.last_epoch_sent = epoch
+    client.last_epoch_sent = combined_epoch
     return True
+
+
+async def _send_conjunctions(client: WebSocketClient) -> None:
+    snapshot = await asyncio.to_thread(
+        conjunction_service.get_stream_snapshot,
+        settings.conjunction_stream_limit,
+    )
+    await websocket_manager.send(
+        client,
+        {
+            "type": "conjunction_snapshot",
+            "sent_at_utc": utc_now_iso(),
+            **snapshot,
+        },
+    )
 
 
 async def _handle_client_message(client: WebSocketClient, message: dict[str, Any]) -> None:
     action = str(message.get("action", "")).strip().lower()
 
     if action == "ping":
-        await websocket_manager.send(
-            client,
-            {"type": "pong", "sent_at_utc": utc_now_iso()},
-        )
+        await websocket_manager.send(client, {"type": "pong", "sent_at_utc": utc_now_iso()})
         return
-
     if action == "snapshot":
         await _send_snapshot(client, force=True)
         return
-
+    if action == "conjunctions":
+        await _send_conjunctions(client)
+        return
     if action == "subscribe":
         if "object_types" in message:
             client.object_types = _normalise_types(message.get("object_types") or [])
         if "max_objects" in message:
             client.max_objects = _bounded_int(
-                message.get("max_objects"),
-                client.max_objects,
-                1,
+                message.get("max_objects"), client.max_objects, 1,
                 settings.websocket_max_objects,
             )
         if "selected_norad_ids" in message:
             client.selected_norad_ids = {
-                int(value)
-                for value in (message.get("selected_norad_ids") or [])
+                int(value) for value in (message.get("selected_norad_ids") or [])
                 if str(value).isdigit()
             }
         if "interval_seconds" in message:
             client.interval_seconds = _bounded_float(
-                message.get("interval_seconds"),
-                client.interval_seconds,
-                1.0,
-                60.0,
+                message.get("interval_seconds"), client.interval_seconds, 1.0, 60.0,
             )
-
         client.last_epoch_sent = None
         await websocket_manager.send(
             client,
@@ -130,7 +146,7 @@ async def _handle_client_message(client: WebSocketClient, message: dict[str, Any
         {
             "type": "error",
             "sent_at_utc": utc_now_iso(),
-            "message": "Unknown action. Use ping, snapshot, or subscribe.",
+            "message": "Unknown action. Use ping, snapshot, conjunctions, or subscribe.",
         },
     )
 
@@ -148,7 +164,6 @@ async def orbit_stream(
         object_types=_parse_types(object_types),
         interval_seconds=interval_seconds,
     )
-
     try:
         await websocket_manager.send(
             client,
@@ -156,19 +171,18 @@ async def orbit_stream(
                 "type": "hello",
                 "client_id": client.client_id,
                 "sent_at_utc": utc_now_iso(),
-                "protocol_version": 1,
+                "protocol_version": 2,
                 "available_object_types": sorted(ALLOWED_OBJECT_TYPES),
                 "max_objects_allowed": settings.websocket_max_objects,
-                "message_actions": ["ping", "snapshot", "subscribe"],
+                "message_actions": ["ping", "snapshot", "conjunctions", "subscribe"],
+                "features": ["orbits", "conjunction_screening"],
             },
         )
         await _send_snapshot(client, force=True)
-
         while True:
             try:
                 message = await asyncio.wait_for(
-                    websocket.receive_json(),
-                    timeout=client.interval_seconds,
+                    websocket.receive_json(), timeout=client.interval_seconds,
                 )
                 if isinstance(message, dict):
                     await _handle_client_message(client, message)
@@ -181,6 +195,7 @@ async def orbit_stream(
                             "type": "heartbeat",
                             "sent_at_utc": utc_now_iso(),
                             "status": orbit_service.status(),
+                            "conjunction_status": conjunction_service.status(),
                         },
                     )
     except WebSocketDisconnect:

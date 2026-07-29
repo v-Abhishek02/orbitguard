@@ -106,6 +106,11 @@ class OrbitService:
         with self._lock:
             return dict(self._meta)
 
+    def get_all_objects(self) -> list[dict[str, Any]]:
+        """Return a safe copy of every currently propagated object."""
+        with self._lock:
+            return [dict(item) for item in self._states]
+
     def get_objects(self, limit: int = 1000, offset: int = 0) -> list[dict[str, Any]]:
         with self._lock:
             return [dict(x) for x in self._states[offset: offset + limit]]

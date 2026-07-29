@@ -22,3 +22,5 @@ models/*.pkl
 
 # Node modules
 frontend/node_modules/
+# Local phase backups
+phase2_backup/

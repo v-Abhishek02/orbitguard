@@ -1,4 +1,4 @@
-"""Configuration for ORBITGUARD Phases 1 and 2."""
+"""Configuration for ORBITGUARD Phases 1 through 3."""
 from __future__ import annotations
 
 import os
@@ -39,6 +39,11 @@ class Settings:
         "1", "true", "yes", "on"
     }
     websocket_max_objects: int = _positive_int("WEBSOCKET_MAX_OBJECTS", 5000)
+    conjunction_high_km: float = float(os.getenv("CONJUNCTION_HIGH_KM", "5"))
+    conjunction_medium_km: float = float(os.getenv("CONJUNCTION_MEDIUM_KM", "20"))
+    conjunction_low_km: float = float(os.getenv("CONJUNCTION_LOW_KM", "50"))
+    conjunction_max_events: int = _positive_int("CONJUNCTION_MAX_EVENTS", 5000)
+    conjunction_stream_limit: int = _positive_int("CONJUNCTION_STREAM_LIMIT", 500)
     cors_origins_raw: str = os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     )
