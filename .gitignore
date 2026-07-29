@@ -24,3 +24,8 @@ models/*.pkl
 frontend/node_modules/
 # Local phase backups
 phase2_backup/
+
+# Local phase backups
+phase2_backup/
+
+backend/data/tle/latest_tles.json
