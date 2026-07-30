@@ -18,6 +18,7 @@ import MissionTimeline from "./components/operations/MissionTimeline";
 import NotificationCenter from "./components/operations/NotificationCenter";
 import SystemStatusBar from "./components/operations/SystemStatusBar";
 import AnalyticsPanel from "./components/analytics/AnalyticsPanel";
+import AIFoundationPanel from "./components/ai/AIFoundationPanel";
 
 import SatellitesPanel from "./components/panels/SatellitesPanel";
 import DebrisPanel     from "./components/panels/DebrisPanel";
@@ -223,6 +224,9 @@ export default function App() {
 
             case "analytics":
               return <AnalyticsPanel />;
+
+            case "ai":
+              return <AIFoundationPanel />;
 
             case "timeline":
               return null;

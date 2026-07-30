@@ -32,3 +32,13 @@ export const getNotifications = () => api.get("/api/v1/notifications");
 // Phase 6 mission analytics APIs
 export const getAnalyticsSummary = (hours = 24) => api.get("/api/v1/analytics/summary", { params: { hours } });
 export const getSystemStatus = () => api.get("/api/v1/analytics/system-status");
+
+// Phase 7A governed AI foundation APIs
+export const getAIStatus = () => api.get("/api/v1/ai/status");
+export const getAIFeatureSchema = () => api.get("/api/v1/ai/schema");
+export const getAIDatasetPreview = (hours = 168, limit = 100) => api.get("/api/v1/ai/dataset/preview", { params: { hours, limit } });
+export const getAISplitPlan = (hours = 2160, limit = 1000) => api.get("/api/v1/ai/dataset/split-plan", { params: { hours, limit } });
+export const getAIModels = () => api.get("/api/v1/ai/models");
+export const registerAIModel = (body) => api.post("/api/v1/ai/models", body);
+export const activateAIModel = (modelId) => api.post(`/api/v1/ai/models/${modelId}/activate`);
+export const getAIEventPrediction = (eventId) => api.get(`/api/v1/ai/events/${eventId}/prediction`);

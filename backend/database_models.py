@@ -173,3 +173,40 @@ notifications = Table(
     Column("read_at", DateTime(timezone=True)),
 )
 Index("ix_notifications_recipient_read_created", notifications.c.recipient_id, notifications.c.is_read, notifications.c.created_at.desc())
+
+# ---------------------------------------------------------------------------
+# Phase 7A AI model governance and prediction audit tables.
+# ---------------------------------------------------------------------------
+ai_model_registry = Table(
+    "ai_model_registry", metadata,
+    Column("model_id", String(64), primary_key=True),
+    Column("model_name", String(120), nullable=False),
+    Column("model_version", String(64), nullable=False),
+    Column("model_type", String(48), nullable=False),
+    Column("artifact_path", Text, nullable=False),
+    Column("feature_schema_version", String(64), nullable=False),
+    Column("input_shape", JSON, nullable=False),
+    Column("metrics", JSON, nullable=False),
+    Column("training_metadata", JSON, nullable=False),
+    Column("status", String(24), nullable=False, server_default="REGISTERED"),
+    Column("is_active", Boolean, nullable=False, server_default="false"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("activated_at", DateTime(timezone=True)),
+    UniqueConstraint("model_name", "model_version", name="uq_ai_model_name_version"),
+)
+Index("ix_ai_model_registry_active", ai_model_registry.c.is_active, ai_model_registry.c.activated_at.desc())
+
+ai_predictions = Table(
+    "ai_predictions", metadata,
+    Column("prediction_id", String(64), primary_key=True),
+    Column("event_id", String(64), nullable=False),
+    Column("model_id", String(64), nullable=False),
+    Column("predicted_class", String(16), nullable=False),
+    Column("probabilities", JSON, nullable=False),
+    Column("confidence", Float, nullable=False),
+    Column("uncertainty", Float),
+    Column("explanation", JSON),
+    Column("input_quality", JSON),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+Index("ix_ai_predictions_event_created", ai_predictions.c.event_id, ai_predictions.c.created_at.desc())

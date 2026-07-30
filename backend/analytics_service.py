@@ -24,6 +24,7 @@ from backend.database_models import (
 from backend.database_service import database_service
 from backend.orbit_service import orbit_service
 from backend.websocket_manager import websocket_manager
+from backend.ai_service import ai_service
 
 EARTH_RADIUS_KM = 6371.0
 
@@ -249,7 +250,7 @@ class AnalyticsService:
                 "label": "ONLINE",
                 "connections": ws.get("connected_clients", 0),
             },
-            "ai": {"ok": False, "label": "STANDBY", "phase": 7},
+            "ai": {"ok": ai_service.status()["inference_ready"], "label": ai_service.status()["label"], "phase": "7A"},
         }
 
     @staticmethod

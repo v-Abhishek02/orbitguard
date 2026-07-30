@@ -1,4 +1,4 @@
-"""ORBITGUARD Phase 1 through Phase 6 FastAPI application."""
+"""ORBITGUARD Phase 1 through Phase 7A FastAPI application."""
 from __future__ import annotations
 
 import logging
@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.config import settings
 from backend.auth_routes import router as auth_router
 from backend.analytics_routes import router as analytics_router
+from backend.ai_routes import router as ai_router
 from backend.operator_routes import router as operator_router
 from backend.notification_routes import router as notification_router
 from backend.conjunction_routes import router as conjunction_router
@@ -39,7 +40,7 @@ async def lifespan(_: FastAPI):
     conjunction_service.scan_now()
     database_service.persist_scan(conjunction_service.get_events(limit=settings.conjunction_max_events))
     start_scheduler()
-    LOGGER.info("ORBITGUARD Phase 6 analytics and mission intelligence ready")
+    LOGGER.info("ORBITGUARD Phase 7A AI dataset and model-governance foundation ready")
     yield
     stop_scheduler()
     database_manager.dispose()
@@ -47,10 +48,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="6.0.0-phase6",
+    version="7.1.0-phase7a",
     description=(
         "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
-        "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics."
+        "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics, and a governed AI dataset/model foundation."
     ),
     lifespan=lifespan,
 )
@@ -67,6 +68,7 @@ app.include_router(database_router)
 app.include_router(websocket_router)
 app.include_router(auth_router)
 app.include_router(analytics_router)
+app.include_router(ai_router)
 app.include_router(operator_router)
 app.include_router(notification_router)
 
@@ -75,7 +77,7 @@ app.include_router(notification_router)
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": 6,
+        "phase": "7A",
         "docs": "/docs",
         "status": "/api/v1/live/status",
         "conjunctions": "/api/v1/conjunctions",
@@ -84,6 +86,7 @@ def root() -> dict:
         "auth": "/api/v1/auth/me",
         "operations": "/api/v1/operations/events/{event_id}/acknowledge",
         "analytics": "/api/v1/analytics/summary",
+        "ai": "/api/v1/ai/status",
     }
 
 

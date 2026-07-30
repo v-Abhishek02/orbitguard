@@ -39,7 +39,21 @@ frontend/.env*
 frontend/.env.development
 phase3_backup/
 phase4_backup/
-orbitguard_after_phase3.zip
-orbitguard_after_phase4.zip
+
 frontend/node_modules/
 backend/data/
+
+
+orbitguard_after_phase3.zip
+orbitguard_after_phase4.zip
+orbitguard_after_phase5.zip
+orbitguard_phase5_source.zip
+orbitguard_phase5_source
+orbitguard_phase6_source
+# Phase 7 AI artifacts and generated datasets
+backend/data/models/
+backend/data/ai_datasets/
+*.keras
+*.h5
+*.onnx
+*.joblib

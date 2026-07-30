@@ -80,6 +80,10 @@ class Settings:
     database_watch_norad_ids: tuple[int, ...] = _csv_ints("DATABASE_WATCH_NORAD_IDS")
 
 
+    # Phase 7A AI foundation. Model artifacts are never committed to Git.
+    ai_model_dir: Path = Path(os.getenv("AI_MODEL_DIR", str(PROJECT_ROOT / "backend" / "data" / "models"))).expanduser()
+    ai_dataset_min_samples: int = _positive_int("AI_DATASET_MIN_SAMPLES", 100)
+
     # Phase 5 authentication and mission operations.
     auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
         "1", "true", "yes", "on"
