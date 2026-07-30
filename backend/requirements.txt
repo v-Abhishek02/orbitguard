@@ -8,3 +8,4 @@ python-dotenv==1.0.1
 scipy==1.13.1
 SQLAlchemy==2.0.31
 psycopg[binary]==3.2.13
+PyJWT[crypto]>=2.10,<3

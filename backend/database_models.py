@@ -1,4 +1,4 @@
-"""SQLAlchemy table definitions for ORBITGUARD Phase 4."""
+"""SQLAlchemy table definitions for ORBITGUARD Phases 4 and 5."""
 from __future__ import annotations
 
 from sqlalchemy import (
@@ -87,3 +87,89 @@ persistence_runs = Table(
     Column("success", Boolean, nullable=False, server_default="false"),
     Column("error", Text),
 )
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 mission-control identity, workflow, audit, and notification tables.
+# Supabase Auth remains the identity provider; these tables store application
+# profiles and operational records linked by the Auth user UUID string.
+# ---------------------------------------------------------------------------
+operator_profiles = Table(
+    "operator_profiles", metadata,
+    Column("user_id", String(64), primary_key=True),
+    Column("email", String(320), nullable=False, unique=True),
+    Column("display_name", String(120), nullable=False),
+    Column("callsign", String(40)),
+    Column("role", String(32), nullable=False, server_default="GUEST"),
+    Column("is_active", Boolean, nullable=False, server_default="true"),
+    Column("last_seen_at", DateTime(timezone=True)),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()),
+)
+Index("ix_operator_profiles_role", operator_profiles.c.role)
+
+mission_sessions = Table(
+    "mission_sessions", metadata,
+    Column("session_id", String(64), primary_key=True),
+    Column("user_id", String(64), nullable=False),
+    Column("started_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("ended_at", DateTime(timezone=True)),
+    Column("status", String(24), nullable=False, server_default="ACTIVE"),
+    Column("client_information", JSON),
+)
+Index("ix_mission_sessions_user_started", mission_sessions.c.user_id, mission_sessions.c.started_at.desc())
+
+event_assignments = Table(
+    "event_assignments", metadata,
+    Column("assignment_id", String(64), primary_key=True),
+    Column("event_id", String(64), nullable=False),
+    Column("assigned_to", String(64), nullable=False),
+    Column("assigned_by", String(64), nullable=False),
+    Column("priority", String(16), nullable=False, server_default="NORMAL"),
+    Column("status", String(24), nullable=False, server_default="ACTIVE"),
+    Column("assigned_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("completed_at", DateTime(timezone=True)),
+)
+Index("ix_event_assignments_event", event_assignments.c.event_id, event_assignments.c.assigned_at.desc())
+Index("ix_event_assignments_operator", event_assignments.c.assigned_to, event_assignments.c.status)
+
+operator_activities = Table(
+    "operator_activities", metadata,
+    Column("activity_id", String(64), primary_key=True),
+    Column("event_id", String(64)),
+    Column("operator_id", String(64), nullable=False),
+    Column("activity_type", String(48), nullable=False),
+    Column("old_value", JSON),
+    Column("new_value", JSON),
+    Column("description", Text, nullable=False),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+)
+Index("ix_operator_activities_event_created", operator_activities.c.event_id, operator_activities.c.created_at.desc())
+Index("ix_operator_activities_operator_created", operator_activities.c.operator_id, operator_activities.c.created_at.desc())
+
+event_notes = Table(
+    "event_notes", metadata,
+    Column("note_id", String(64), primary_key=True),
+    Column("event_id", String(64), nullable=False),
+    Column("author_id", String(64), nullable=False),
+    Column("content", Text, nullable=False),
+    Column("note_type", String(24), nullable=False, server_default="OPERATIONAL"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("updated_at", DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()),
+)
+Index("ix_event_notes_event_created", event_notes.c.event_id, event_notes.c.created_at.desc())
+
+notifications = Table(
+    "notifications", metadata,
+    Column("notification_id", String(64), primary_key=True),
+    Column("recipient_id", String(64), nullable=False),
+    Column("category", String(32), nullable=False),
+    Column("severity", String(16), nullable=False, server_default="INFO"),
+    Column("title", String(160), nullable=False),
+    Column("message", Text, nullable=False),
+    Column("event_id", String(64)),
+    Column("is_read", Boolean, nullable=False, server_default="false"),
+    Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
+    Column("read_at", DateTime(timezone=True)),
+)
+Index("ix_notifications_recipient_read_created", notifications.c.recipient_id, notifications.c.is_read, notifications.c.created_at.desc())

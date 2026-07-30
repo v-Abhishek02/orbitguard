@@ -52,6 +52,7 @@ export default function TopBar({
   apiStatus, objects, meta,
   searchQuery, setSearchQuery,
   onSearchSelect, totalTime, utcTime,
+  operator, notificationCount = 0, onOperatorClick, onNotificationClick,
 }) {
   const highN = meta?.high || 0;
 
@@ -156,6 +157,11 @@ export default function TopBar({
         )}>
           API {apiStatus.toUpperCase()}
         </span>
+      </div>
+
+      <div style={{display:"flex",alignItems:"center",gap:7}}>
+        <button onClick={onNotificationClick} style={{background:"#221906",border:"1px solid #ffbd5944",color:"#ffbd59",fontFamily:"inherit",fontSize:9,padding:"5px 8px",cursor:"pointer"}}>🔔 {notificationCount}</button>
+        <button onClick={onOperatorClick} style={{background:"#061d2b",border:"1px solid #00d4ff44",color:"#9fdfff",fontFamily:"inherit",fontSize:8,padding:"5px 8px",cursor:"pointer"}}>{operator?.callsign||operator?.display_name||"OPERATOR"} · {operator?.role||"GUEST"}</button>
       </div>
 
       {/* CLOCKS */}

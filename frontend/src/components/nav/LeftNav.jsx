@@ -29,6 +29,8 @@ const MENU = [
   { id:"dashboard",    icon:"⬟", label:"HOME"   },
   { id:"conjunctions", icon:"⚠",  label:"CONJ"   },
   { id:"history",      icon:"▤",  label:"HIST"   },
+  { id:"operations",   icon:"◈",  label:"OPS"    },
+  { id:"timeline",     icon:"⌁",  label:"TIME"   },
   { id:"satellites",   icon:"◉",  label:"SATS"   },
   { id:"debris",       icon:"✦",  label:"DEBRIS" },
   { id:"starlink",     icon:"★",  label:"STRLNK" },

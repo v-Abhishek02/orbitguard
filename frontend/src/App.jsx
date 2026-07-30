@@ -11,6 +11,12 @@ import { useLiveData }    from "./hooks/useLiveData";
 import { useRealtime }    from "./hooks/useRealtime";
 import { runPipeline }    from "./api";
 import { fmtMET }         from "./utils/orbital";
+import { useAuth } from "./context/AuthContext";
+import { useNotifications } from "./hooks/useNotifications";
+import OperatorPanel from "./components/operations/OperatorPanel";
+import MissionTimeline from "./components/operations/MissionTimeline";
+import NotificationCenter from "./components/operations/NotificationCenter";
+import SystemStatusBar from "./components/operations/SystemStatusBar";
 
 import SatellitesPanel from "./components/panels/SatellitesPanel";
 import DebrisPanel     from "./components/panels/DebrisPanel";
@@ -21,6 +27,8 @@ import WatchlistPanel  from "./components/panels/WatchlistPanel";
 import SearchFullPanel from "./components/panels/SearchFullPanel";
 
 export default function App() {
+  const { profile } = useAuth();
+  const { unread } = useNotifications();
   // Swapped useOrbitalData with useLiveData
   const {
     objects,
@@ -49,6 +57,8 @@ export default function App() {
   const [paused,       setPaused]      = useState(false);
   const [searchQuery,  setSearchQuery] = useState("");
   const [utcTime,      setUtcTime]     = useState("");
+  const [showOperator, setShowOperator] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   // Real UTC clock
   useEffect(() => {
@@ -144,10 +154,19 @@ export default function App() {
         onSearchSelect={handleSelectObj}
         totalTime={totalTime}
         utcTime={utcTime}
+        operator={profile}
+        notificationCount={unread}
+        onOperatorClick={()=>setShowOperator(v=>!v)}
+        onNotificationClick={()=>setShowNotifications(v=>!v)}
       />
 
       {/* MAIN */}
       <div style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}>
+
+        <SystemStatusBar isLive={isLive} wsStatus={wsStatus} databaseOnline={true}/>
+        {showOperator && <OperatorPanel/>}
+        {showNotifications && <NotificationCenter/>}
+        {activePanel === "timeline" && <MissionTimeline/>}
 
         {/* LEFT NAV */}
         <LeftNav
@@ -197,6 +216,12 @@ export default function App() {
 
             case "history":
               return <HistoryPanel />;
+
+            case "operations":
+              return <OperatorPanel />;
+
+            case "timeline":
+              return null;
 
             case "settings":
               return <SettingsPanel
@@ -316,7 +341,7 @@ export default function App() {
         )}
 
         <span style={{ marginLeft: "auto", fontSize: 9, color: "#4a7090" }}>
-          MSc Data Science & AI · ORBITGUARD v1.0 ·
+          MSc Data Science & AI · ORBITGUARD v5.0 ·
           FastAPI + React + Three.js
         </span>
       </div>

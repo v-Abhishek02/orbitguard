@@ -1,4 +1,4 @@
-"""Configuration for ORBITGUARD Phases 1 through 4."""
+"""Configuration for ORBITGUARD Phases 1 through 5."""
 from __future__ import annotations
 
 import os
@@ -78,6 +78,24 @@ class Settings:
         "DATABASE_PERSIST_RISKS", "HIGH,MED"
     )
     database_watch_norad_ids: tuple[int, ...] = _csv_ints("DATABASE_WATCH_NORAD_IDS")
+
+
+    # Phase 5 authentication and mission operations.
+    auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    supabase_url: str = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+    auth_audience: str = os.getenv("AUTH_AUDIENCE", "authenticated").strip()
+    auth_default_role: str = os.getenv("AUTH_DEFAULT_ROLE", "GUEST").strip().upper()
+    auth_admin_emails_raw: str = os.getenv("AUTH_ADMIN_EMAILS", "").strip()
+
+    @property
+    def auth_admin_emails(self) -> tuple[str, ...]:
+        return tuple(
+            value.strip().lower()
+            for value in self.auth_admin_emails_raw.split(",")
+            if value.strip()
+        )
 
     cors_origins_raw: str = os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"

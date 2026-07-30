@@ -1,4 +1,4 @@
-"""Connection registry and protocol helpers for ORBITGUARD WebSockets."""
+"""Connection registry and protocol helpers for ORBITGUARD WebSockets and operations."""
 from __future__ import annotations
 
 import asyncio
@@ -51,6 +51,19 @@ class WebSocketManager:
 
     async def send(self, client: WebSocketClient, payload: dict[str, Any]) -> None:
         await client.websocket.send_json(payload)
+
+    async def broadcast(self, payload: dict[str, Any]) -> None:
+        """Broadcast an operational update without breaking other clients on failure."""
+        async with self._lock:
+            clients = list(self._clients.values())
+        stale: list[WebSocketClient] = []
+        for client in clients:
+            try:
+                await client.websocket.send_json(payload)
+            except Exception:
+                stale.append(client)
+        for client in stale:
+            await self.disconnect(client)
 
     async def stats(self) -> dict[str, Any]:
         async with self._lock:

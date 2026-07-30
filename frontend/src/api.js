@@ -18,3 +18,13 @@ export const getDatabaseEvents = (params = {}) => api.get("/api/v1/database/even
 export const getDatabaseStatistics = (hours = 24) => api.get("/api/v1/database/statistics", { params: { hours } });
 export const getOrbitHistory = (noradId, limit = 500) => api.get(`/api/v1/database/orbits/${noradId}`, { params: { limit } });
 export const updateDatabaseEvent = (eventId, body) => api.patch(`/api/v1/database/events/${eventId}`, body);
+
+// Phase 5 authenticated mission-operations APIs
+export const getCurrentOperator = () => api.get("/api/v1/auth/me");
+export const getOperators = () => api.get("/api/v1/operators");
+export const acknowledgeEvent = (eventId) => api.post(`/api/v1/operations/events/${eventId}/acknowledge`);
+export const changeEventStatus = (eventId, status) => api.patch(`/api/v1/operations/events/${eventId}/status`, { status });
+export const assignEvent = (eventId, assignedTo, priority = "NORMAL") => api.post(`/api/v1/operations/events/${eventId}/assign`, { assigned_to: assignedTo, priority });
+export const addEventNote = (eventId, content, noteType = "OPERATIONAL") => api.post(`/api/v1/operations/events/${eventId}/notes`, { content, note_type: noteType });
+export const getActivityTimeline = (limit = 100) => api.get("/api/v1/activities", { params: { limit } });
+export const getNotifications = () => api.get("/api/v1/notifications");

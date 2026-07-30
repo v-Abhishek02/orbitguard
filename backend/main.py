@@ -1,4 +1,4 @@
-"""ORBITGUARD Phase 1 through Phase 4 FastAPI application."""
+"""ORBITGUARD Phase 1 through Phase 5 FastAPI application."""
 from __future__ import annotations
 
 import logging
@@ -8,6 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import settings
+from backend.auth_routes import router as auth_router
+from backend.operator_routes import router as operator_router
+from backend.notification_routes import router as notification_router
 from backend.conjunction_routes import router as conjunction_router
 from backend.conjunction_service import conjunction_service
 from backend.database import database_manager
@@ -35,7 +38,7 @@ async def lifespan(_: FastAPI):
     conjunction_service.scan_now()
     database_service.persist_scan(conjunction_service.get_events(limit=settings.conjunction_max_events))
     start_scheduler()
-    LOGGER.info("ORBITGUARD Phase 4 ready")
+    LOGGER.info("ORBITGUARD Phase 5 mission operations ready")
     yield
     stop_scheduler()
     database_manager.dispose()
@@ -43,10 +46,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="4.0.0-phase4",
+    version="5.0.0-phase5",
     description=(
         "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
-        "instantaneous KD-Tree conjunction screening, and persistent mission history."
+        "instantaneous KD-Tree conjunction screening, and persistent mission history, Supabase Auth, and operator workflows."
     ),
     lifespan=lifespan,
 )
@@ -61,18 +64,23 @@ app.include_router(live_router)
 app.include_router(conjunction_router)
 app.include_router(database_router)
 app.include_router(websocket_router)
+app.include_router(auth_router)
+app.include_router(operator_router)
+app.include_router(notification_router)
 
 
 @app.get("/")
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": 4,
+        "phase": 5,
         "docs": "/docs",
         "status": "/api/v1/live/status",
         "conjunctions": "/api/v1/conjunctions",
         "websocket": "/api/v1/ws/orbits",
         "database": "/api/v1/database/status",
+        "auth": "/api/v1/auth/me",
+        "operations": "/api/v1/operations/events/{event_id}/acknowledge",
     }
 
 

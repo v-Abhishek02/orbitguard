@@ -1,0 +1,3 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+export function useNotifications(){const [items,setItems]=useState([]);const refresh=useCallback(async()=>{const r=await api.get("/api/v1/notifications");setItems(r.data)},[]);useEffect(()=>{refresh();const id=setInterval(refresh,30000);return()=>clearInterval(id)},[refresh]);const markRead=async(id)=>{await api.patch(`/api/v1/notifications/${id}/read`);refresh()};const markAll=async()=>{await api.post("/api/v1/notifications/read-all");refresh()};const unread=useMemo(()=>items.filter(x=>!x.is_read).length,[items]);return{items,unread,refresh,markRead,markAll}}
