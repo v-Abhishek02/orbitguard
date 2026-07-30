@@ -65,6 +65,10 @@ class WebSocketManager:
         for client in stale:
             await self.disconnect(client)
 
+    def stats_snapshot(self) -> dict[str, Any]:
+        """Return a lock-free count for synchronous health/analytics routes."""
+        return {"connected_clients": len(self._clients)}
+
     async def stats(self) -> dict[str, Any]:
         async with self._lock:
             clients = list(self._clients.values())

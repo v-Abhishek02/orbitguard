@@ -17,6 +17,7 @@ import OperatorPanel from "./components/operations/OperatorPanel";
 import MissionTimeline from "./components/operations/MissionTimeline";
 import NotificationCenter from "./components/operations/NotificationCenter";
 import SystemStatusBar from "./components/operations/SystemStatusBar";
+import AnalyticsPanel from "./components/analytics/AnalyticsPanel";
 
 import SatellitesPanel from "./components/panels/SatellitesPanel";
 import DebrisPanel     from "./components/panels/DebrisPanel";
@@ -163,7 +164,7 @@ export default function App() {
       {/* MAIN */}
       <div style={{ display: "flex", flex: 1, overflow: "hidden", position: "relative" }}>
 
-        <SystemStatusBar isLive={isLive} wsStatus={wsStatus} databaseOnline={true}/>
+        <SystemStatusBar isLive={isLive} wsStatus={wsStatus}/>
         {showOperator && <OperatorPanel/>}
         {showNotifications && <NotificationCenter/>}
         {activePanel === "timeline" && <MissionTimeline/>}
@@ -219,6 +220,9 @@ export default function App() {
 
             case "operations":
               return <OperatorPanel />;
+
+            case "analytics":
+              return <AnalyticsPanel />;
 
             case "timeline":
               return null;

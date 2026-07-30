@@ -28,3 +28,7 @@ export const assignEvent = (eventId, assignedTo, priority = "NORMAL") => api.pos
 export const addEventNote = (eventId, content, noteType = "OPERATIONAL") => api.post(`/api/v1/operations/events/${eventId}/notes`, { content, note_type: noteType });
 export const getActivityTimeline = (limit = 100) => api.get("/api/v1/activities", { params: { limit } });
 export const getNotifications = () => api.get("/api/v1/notifications");
+
+// Phase 6 mission analytics APIs
+export const getAnalyticsSummary = (hours = 24) => api.get("/api/v1/analytics/summary", { params: { hours } });
+export const getSystemStatus = () => api.get("/api/v1/analytics/system-status");
