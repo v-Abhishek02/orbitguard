@@ -1,4 +1,4 @@
-"""ORBITGUARD Phase 1 through Phase 7A FastAPI application."""
+"""ORBITGUARD Phase 1 through Phase 7B FastAPI application."""
 from __future__ import annotations
 
 import logging
@@ -40,7 +40,7 @@ async def lifespan(_: FastAPI):
     conjunction_service.scan_now()
     database_service.persist_scan(conjunction_service.get_events(limit=settings.conjunction_max_events))
     start_scheduler()
-    LOGGER.info("ORBITGUARD Phase 7A AI dataset and model-governance foundation ready")
+    LOGGER.info("ORBITGUARD Phase 7B CNN-LSTM inference foundation ready")
     yield
     stop_scheduler()
     database_manager.dispose()
@@ -48,10 +48,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="7.1.0-phase7a",
+    version="7.2.0-phase7b",
     description=(
         "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
-        "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics, and a governed AI dataset/model foundation."
+        "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics, and a governed CNN-LSTM training and production inference foundation."
     ),
     lifespan=lifespan,
 )
@@ -77,7 +77,7 @@ app.include_router(notification_router)
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": "7A",
+        "phase": "7B",
         "docs": "/docs",
         "status": "/api/v1/live/status",
         "conjunctions": "/api/v1/conjunctions",

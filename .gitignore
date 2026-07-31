@@ -57,3 +57,11 @@ backend/data/ai_datasets/
 *.h5
 *.onnx
 *.joblib
+
+# AI-generated datasets and trained artifacts
+backend/data/models/
+backend/data/ai_datasets/
+
+orbitguard_phase6_source.zip
+prblm_backend_files.zip
+preview.json
