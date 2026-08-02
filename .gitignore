@@ -65,3 +65,20 @@ backend/data/ai_datasets/
 orbitguard_phase6_source.zip
 prblm_backend_files.zip
 preview.json
+phase7c_split_problem_files.zip
+# macOS metadata
+.DS_Store
+**/.DS_Store
+
+# Local Dataset Engine backup
+phase7c1_backup/
+
+# ORBITGUARD Dataset Engine artifacts
+backend/data/dataset_engine/
+
+# Dataset Engine v2 selection
+DATASET_ENGINE_SELECTION_SEED=42
+DATASET_ENGINE_PRIORITY_LIMIT=500
+
+phase7c2_historical_backfill_source.zip
+dataset_engine_v2_source.zip

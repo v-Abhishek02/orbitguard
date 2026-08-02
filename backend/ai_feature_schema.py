@@ -1,8 +1,14 @@
-"""Canonical Phase 7A AI feature schema and deterministic feature extraction."""
+"""Canonical ORBITGUARD AI feature schema and dataset-integrity utilities.
+
+Phase 7C.1 keeps the operational 20x18 input contract while adding strict
+physical and duplication checks. SAFE is reported as a data-quality / future
+hierarchical-model category, but the current three-class CNN-BiLSTM consumes
+only genuine LOW, MED and HIGH samples.
+"""
 from __future__ import annotations
 
-from math import sqrt
-from typing import Any, Iterable
+import hashlib
+from typing import Any, Iterable, Sequence
 
 import numpy as np
 
@@ -49,19 +55,112 @@ def validate_sequence(sequence: Iterable[Iterable[float]]) -> np.ndarray:
     return array
 
 
-def sequence_quality(sequence: np.ndarray) -> dict[str, float | bool]:
-    relative_position = sequence[:, 12:15]
-    relative_velocity = sequence[:, 15:18]
+def risk_band_for_distance(
+    distance_km: float,
+    *,
+    high_km: float = 5.0,
+    medium_km: float = 20.0,
+    low_km: float = 50.0,
+) -> str:
+    """Return the documented distance-band class for a miss distance."""
+    distance = _f(distance_km)
+    if distance < 0:
+        raise ValueError("Miss distance cannot be negative.")
+    if distance < high_km:
+        return "HIGH"
+    if distance < medium_km:
+        return "MED"
+    if distance < low_km:
+        return "LOW"
+    return "SAFE"
+
+
+def sequence_hash(sequence: np.ndarray, *, decimals: int = 5) -> str:
+    """Stable content hash used to remove duplicate trajectory sequences."""
+    array = validate_sequence(sequence)
+    rounded = np.round(array.astype(np.float64), decimals=decimals)
+    return hashlib.sha256(rounded.tobytes(order="C")).hexdigest()
+
+
+def sequence_integrity(
+    sequence: np.ndarray,
+    *,
+    object1_norad_id: int,
+    object2_norad_id: int,
+    epoch_tokens: Sequence[str] | None = None,
+    zero_tolerance: float = 1e-6,
+    max_duplicate_fraction: float = 0.20,
+    hash_decimals: int = 5,
+) -> dict[str, Any]:
+    """Evaluate physical and duplication safeguards for a 20x18 sequence."""
+    array = validate_sequence(sequence)
+    reasons: list[str] = []
+
+    if int(object1_norad_id) == int(object2_norad_id):
+        reasons.append("identical_norad_pair")
+
+    relative_position = array[:, 12:15]
+    relative_velocity = array[:, 15:18]
+    distances = np.linalg.norm(relative_position, axis=1)
+    relative_speeds = np.linalg.norm(relative_velocity, axis=1)
+
+    if bool(np.all(distances <= zero_tolerance)):
+        reasons.append("zero_relative_position_all_timesteps")
+    if bool(np.all(relative_speeds <= zero_tolerance)):
+        reasons.append("zero_relative_velocity_all_timesteps")
+
+    rounded_rows = np.round(array.astype(np.float64), decimals=hash_decimals)
+    unique_rows = np.unique(rounded_rows, axis=0).shape[0]
+    duplicate_rows = int(array.shape[0] - unique_rows)
+    duplicate_fraction = float(duplicate_rows / array.shape[0])
+    if duplicate_fraction > max_duplicate_fraction:
+        reasons.append("excessive_duplicate_state_timesteps")
+
+    duplicate_epochs = 0
+    if epoch_tokens is not None:
+        duplicate_epochs = len(epoch_tokens) - len(set(epoch_tokens))
+        if duplicate_epochs > 0:
+            reasons.append("duplicate_snapshot_epochs")
+
+    object1_variance = float(np.max(np.std(array[:, 0:6], axis=0)))
+    object2_variance = float(np.max(np.std(array[:, 6:12], axis=0)))
+    if object1_variance <= zero_tolerance:
+        reasons.append("object1_state_near_constant")
+    if object2_variance <= zero_tolerance:
+        reasons.append("object2_state_near_constant")
+
+    return {
+        "valid": not reasons,
+        "reasons": reasons,
+        "sequence_hash": sequence_hash(array, decimals=hash_decimals),
+        "minimum_distance_km": float(np.min(distances)),
+        "maximum_distance_km": float(np.max(distances)),
+        "initial_distance_km": float(distances[0]),
+        "final_distance_km": float(distances[-1]),
+        "average_relative_speed_km_s": float(np.mean(relative_speeds)),
+        "maximum_relative_speed_km_s": float(np.max(relative_speeds)),
+        "duplicate_state_timesteps": duplicate_rows,
+        "duplicate_state_fraction": duplicate_fraction,
+        "duplicate_snapshot_epochs": int(duplicate_epochs),
+        "zero_variance_features": int(np.sum(np.std(array, axis=0) <= zero_tolerance)),
+    }
+
+
+def sequence_quality(sequence: np.ndarray) -> dict[str, float | bool | int]:
+    """Backward-compatible summary retained for model metadata and UI."""
+    array = validate_sequence(sequence)
+    relative_position = array[:, 12:15]
+    relative_velocity = array[:, 15:18]
     distances = np.linalg.norm(relative_position, axis=1)
     speeds = np.linalg.norm(relative_velocity, axis=1)
     return {
-        "valid": bool(np.isfinite(sequence).all()),
+        "valid": bool(np.isfinite(array).all()),
         "initial_distance_km": round(float(distances[0]), 6),
         "final_distance_km": round(float(distances[-1]), 6),
         "minimum_distance_km": round(float(distances.min()), 6),
         "closing_distance_km": round(float(distances[0] - distances[-1]), 6),
         "average_relative_speed_km_s": round(float(speeds.mean()), 6),
-        "zero_variance_features": int(np.sum(np.std(sequence, axis=0) == 0.0)),
+        "zero_variance_features": int(np.sum(np.std(array, axis=0) == 0.0)),
     }
 
 

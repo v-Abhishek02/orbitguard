@@ -84,6 +84,45 @@ class Settings:
     ai_model_dir: Path = Path(os.getenv("AI_MODEL_DIR", str(PROJECT_ROOT / "backend" / "data" / "models"))).expanduser()
     ai_dataset_min_samples: int = _positive_int("AI_DATASET_MIN_SAMPLES", 100)
 
+    # Dataset Engine: offline historical backfill and versioned research datasets.
+    dataset_engine_root: Path = Path(os.getenv(
+        "DATASET_ENGINE_ROOT",
+        str(PROJECT_ROOT / "backend" / "data" / "dataset_engine"),
+    )).expanduser()
+    dataset_engine_query_chunk_size: int = _positive_int(
+        "DATASET_ENGINE_QUERY_CHUNK_SIZE", 40
+    )
+    dataset_engine_request_pause_seconds: float = float(
+        os.getenv("DATASET_ENGINE_REQUEST_PAUSE_SECONDS", "2.0")
+    )
+    dataset_engine_max_tle_age_hours: float = float(
+        os.getenv("DATASET_ENGINE_MAX_TLE_AGE_HOURS", "36")
+    )
+    dataset_engine_step_seconds: int = _positive_int(
+        "DATASET_ENGINE_STEP_SECONDS", 300
+    )
+    dataset_engine_screening_radius_km: float = float(
+        os.getenv("DATASET_ENGINE_SCREENING_RADIUS_KM", "50")
+    )
+    dataset_engine_selection_seed: int = _positive_int(
+        "DATASET_ENGINE_SELECTION_SEED", 42
+    )
+    dataset_engine_priority_limit: int = _positive_int(
+        "DATASET_ENGINE_PRIORITY_LIMIT", 500
+    )
+    dataset_engine_target_high_groups: int = _positive_int(
+        "DATASET_ENGINE_TARGET_HIGH_GROUPS", 30
+    )
+    dataset_engine_risk_neighbour_fraction: float = float(
+        os.getenv("DATASET_ENGINE_RISK_NEIGHBOUR_FRACTION", "0.75")
+    )
+    dataset_engine_min_samples_per_class: int = _positive_int(
+        "DATASET_ENGINE_MIN_SAMPLES_PER_CLASS", 200
+    )
+    dataset_engine_min_groups_per_class: int = _positive_int(
+        "DATASET_ENGINE_MIN_GROUPS_PER_CLASS", 20
+    )
+
     # Phase 5 authentication and mission operations.
     auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
         "1", "true", "yes", "on"
@@ -131,3 +170,4 @@ class Settings:
 settings = Settings()
 settings.tle_dir.mkdir(parents=True, exist_ok=True)
 settings.runtime_dir.mkdir(parents=True, exist_ok=True)
+settings.dataset_engine_root.mkdir(parents=True, exist_ok=True)
