@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.sql import func
+from sqlalchemy import Text
 
 metadata = MetaData()
 
@@ -180,15 +181,22 @@ Index("ix_notifications_recipient_read_created", notifications.c.recipient_id, n
 ai_model_registry = Table(
     "ai_model_registry", metadata,
     Column("model_id", String(64), primary_key=True),
-    Column("model_name", String(120), nullable=False),
-    Column("model_version", String(64), nullable=False),
-    Column("model_type", String(48), nullable=False),
+    # Column("model_name", String(120), nullable=False),
+    # Column("model_version", String(64), nullable=False),
+    # Column("model_type", String(48), nullable=False),
+    # Column("artifact_path", Text, nullable=False),
+    Column("model_name", String(160), nullable=False),
+    Column("model_version", String(200), nullable=False),
+    Column("model_type", String(80), nullable=False),
     Column("artifact_path", Text, nullable=False),
-    Column("feature_schema_version", String(64), nullable=False),
+    Column("feature_schema_version", String(160), nullable=False),
+    Column("status", String(40), nullable=False),
+
+    # Column("feature_schema_version", String(64), nullable=False),
     Column("input_shape", JSON, nullable=False),
     Column("metrics", JSON, nullable=False),
     Column("training_metadata", JSON, nullable=False),
-    Column("status", String(24), nullable=False, server_default="REGISTERED"),
+    # Column("status", String(24), nullable=False, server_default="REGISTERED"),
     Column("is_active", Boolean, nullable=False, server_default="false"),
     Column("created_at", DateTime(timezone=True), nullable=False, server_default=func.now()),
     Column("activated_at", DateTime(timezone=True)),

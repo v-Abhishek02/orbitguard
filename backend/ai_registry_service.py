@@ -51,8 +51,8 @@ class AIRegistryService:
         row = {
             "model_id": str(uuid4()), "model_name": model_name, "model_version": model_version,
             "model_type": str(payload.get("model_type") or "CNN_LSTM").upper(),
-            "artifact_path": str(path), "feature_schema_version": "phase7a-20x18-v1",
-            "input_shape": [20, 18], "metrics": payload.get("metrics") or {},
+            "artifact_path": str(path), "feature_schema_version": str(payload.get("feature_schema_version") or "phase7a-20x18-v1"),
+            "input_shape": payload.get("input_shape") or [20, 18], "metrics": payload.get("metrics") or {},
             "training_metadata": payload.get("training_metadata") or {}, "status": "REGISTERED", "is_active": False,
         }
         with database_manager.engine().begin() as connection:
@@ -61,12 +61,34 @@ class AIRegistryService:
 
     def activate(self, model_id: str) -> dict[str, Any]:
         model = self.get(model_id)
+        gates = ((model.get("training_metadata") or {}).get("activation_gates") or {})
+        if not gates.get("passed", False):
+            raise RuntimeError("Model activation blocked because untouched-test gates have not passed.")
         artifact = Path(model["artifact_path"])
         if not artifact.exists():
             raise FileNotFoundError(f"Model artifact does not exist: {artifact}")
         with database_manager.engine().begin() as connection:
             connection.execute(update(ai_model_registry).values(is_active=False).where(ai_model_registry.c.is_active.is_(True)))
             connection.execute(update(ai_model_registry).where(ai_model_registry.c.model_id == model_id).values(is_active=True, status="ACTIVE", activated_at=datetime.now(timezone.utc)))
+        return self.get(model_id)
+
+
+    def decision_policy(self, model_id: str) -> dict[str, Any]:
+        """Return the frozen decision policy stored with a model artifact."""
+        model = self.get(model_id)
+        artifact = Path(model["artifact_path"])
+        policy_path = artifact / "decision_policy.json" if artifact.is_dir() else artifact.parent / "decision_policy.json"
+        if not policy_path.exists():
+            return {
+                "schema_version": "orbitguard-decision-policy-v1",
+                "selection_source": "DEFAULT_ARGMAX",
+                "weights": {"LOW": 1.0, "MED": 1.0, "HIGH": 1.0},
+            }
+        import json
+        return json.loads(policy_path.read_text(encoding="utf-8"))
+
+    def get_model(self, model_id: str) -> dict[str, Any]:
+        """Compatibility alias used by API routes."""
         return self.get(model_id)
 
     def get(self, model_id: str) -> dict[str, Any]:

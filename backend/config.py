@@ -123,6 +123,20 @@ class Settings:
         "DATASET_ENGINE_MIN_GROUPS_PER_CLASS", 20
     )
 
+    # Phase 7E final governed CNN-BiLSTM training.
+    ai_early_stopping_patience: int = _positive_int(
+        "AI_EARLY_STOPPING_PATIENCE", 12
+    )
+    ai_reduce_lr_patience: int = _positive_int(
+        "AI_REDUCE_LR_PATIENCE", 5
+    )
+    ai_threshold_grid_step: float = float(
+        os.getenv("AI_THRESHOLD_GRID_STEP", "0.025")
+    )
+    ai_threshold_med_max: float = float(
+        os.getenv("AI_THRESHOLD_MED_MAX", "1.45")
+    )
+
     # Phase 5 authentication and mission operations.
     auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
         "1", "true", "yes", "on"

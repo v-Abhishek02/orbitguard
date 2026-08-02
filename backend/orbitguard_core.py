@@ -61,7 +61,7 @@ class OrbitGuardCore:
                 "ready": dataset_ready,
             },
             "ai": {
-                "cnn_bilstm": "READY_TO_TRAIN" if dataset_ready else "WAITING_FOR_DATASET",
+                "cnn_bilstm": "READY_FOR_OPTIMIZATION_OR_TRAINING" if dataset_ready else "WAITING_FOR_DATASET",
                 "pinn": "PLANNED",
                 "ppo_drl": "PLANNED",
                 "xai": "PLANNED",

@@ -15,6 +15,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.ai_dataset_service import ai_dataset_service
+from backend.ai_decision_policy import DecisionPolicy
 from backend.ai_registry_service import ai_registry_service
 from backend.database import database_manager
 from backend.database_models import ai_predictions
@@ -29,6 +30,7 @@ class AIService:
         self._loaded_model_id: str | None = None
         self._model = None
         self._scaler = None
+        self._decision_policy = DecisionPolicy()
 
     @staticmethod
     def _active_model_safely() -> tuple[dict[str, Any] | None, str | None]:
@@ -56,8 +58,9 @@ class AIService:
             scaler_path = artifact / "scaler.joblib" if artifact.is_dir() else artifact.parent / "scaler.joblib"
             if not model_path.exists() or not scaler_path.exists():
                 raise FileNotFoundError(f"Incomplete AI artifact at {artifact}")
-            self._model = tf.keras.models.load_model(model_path)
+            self._model = tf.keras.models.load_model(model_path, compile=False)
             self._scaler = joblib.load(scaler_path)
+            self._decision_policy = DecisionPolicy.load(artifact / "decision_policy.json") if artifact.is_dir() else DecisionPolicy()
             self._loaded_model_id = active["model_id"]
 
     def status(self) -> dict[str, Any]:
@@ -70,7 +73,7 @@ class AIService:
             except Exception as exc:
                 runtime_error = str(exc)
         response = {
-            "generated_at_utc": datetime.now(timezone.utc).isoformat(), "phase": "7B",
+            "generated_at_utc": datetime.now(timezone.utc).isoformat(), "phase": "7E",
             "foundation_ready": True, "inference_ready": bool(active and runtime_ready),
             "label": "READY" if active and runtime_ready else "STANDBY", "active_model": active,
             "feature_schema": ai_dataset_service.schema(),
@@ -94,7 +97,8 @@ class AIService:
             self._load_active(active)
             sequence = np.asarray(sample["sequence"], dtype=np.float32)
             scaled = self._scaler.transform(sequence.reshape(-1, sequence.shape[-1])).reshape(1, *sequence.shape)
-            probabilities = self._model.predict(scaled, verbose=0)[0]
+            raw_probabilities = self._model.predict(scaled, verbose=0)
+            probabilities = self._decision_policy.apply(raw_probabilities)[0]
         except Exception as exc:
             return {"event_id": event_id, "prediction": None, "model_version": active["model_version"], "status": "INFERENCE_ERROR", "message": str(exc)}
         predicted_index = int(np.argmax(probabilities))
@@ -104,6 +108,7 @@ class AIService:
             "event_id": event_id, "prediction": LABELS[predicted_index], "predicted_class_index": predicted_index,
             "probabilities": {label: float(probabilities[i]) for i, label in enumerate(LABELS)},
             "confidence": confidence, "uncertainty": entropy, "model_id": active["model_id"],
+            "decision_policy": self._decision_policy.to_dict(),
             "model_version": active["model_version"], "status": "PREDICTED", "input_quality": sample["quality"],
         }
         with database_manager.engine().begin() as connection:

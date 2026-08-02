@@ -34,6 +34,8 @@ def write_training_card(output_dir: Path, payload: dict[str, Any]) -> tuple[Path
         f"- **Loss:** {normalized.get('loss')}",
         f"- **Optimizer:** {normalized.get('optimizer')}",
         f"- **Activation decision:** {normalized.get('activation_decision')}",
+        f"- **Source experiment:** {normalized.get('source_experiment_id')}",
+        f"- **Decision policy:** {normalized.get('decision_policy')}",
         "",
         "## Metrics",
         "",
