@@ -137,6 +137,25 @@ class Settings:
         os.getenv("AI_THRESHOLD_MED_MAX", "1.45")
     )
 
+    # Phase 8A physics-informed orbital-consistency model.
+    pinn_dt_seconds: float = float(os.getenv("PINN_DT_SECONDS", "300"))
+    pinn_use_j2: bool = os.getenv("PINN_USE_J2", "true").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    pinn_physics_loss_weight: float = float(
+        os.getenv("PINN_PHYSICS_LOSS_WEIGHT", "0.15")
+    )
+    pinn_dropout: float = float(os.getenv("PINN_DROPOUT", "0.20"))
+    pinn_l2_strength: float = float(os.getenv("PINN_L2_STRENGTH", "0.00001"))
+    pinn_learning_rate: float = float(os.getenv("PINN_LEARNING_RATE", "0.001"))
+    pinn_gradient_clip_norm: float = float(os.getenv("PINN_GRADIENT_CLIP_NORM", "1.0"))
+    pinn_early_stopping_patience: int = _positive_int(
+        "PINN_EARLY_STOPPING_PATIENCE", 12
+    )
+    pinn_reduce_lr_patience: int = _positive_int(
+        "PINN_REDUCE_LR_PATIENCE", 5
+    )
+
     # Phase 5 authentication and mission operations.
     auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
         "1", "true", "yes", "on"

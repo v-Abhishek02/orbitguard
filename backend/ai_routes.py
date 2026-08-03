@@ -9,6 +9,7 @@ from backend.ai_dataset_service import ai_dataset_service
 from backend.ai_registry_service import ai_registry_service
 from backend.ai_service import ai_service
 from backend.auth_dependencies import require_roles
+from backend.hybrid_ai_service import hybrid_ai_service
 
 router = APIRouter(prefix="/api/v1/ai", tags=["Phase 7C: Governed AI training"])
 privileged = require_roles("ADMINISTRATOR", "MISSION_DIRECTOR", "RESEARCH_ANALYST")
@@ -93,3 +94,8 @@ def event_prediction(event_id: str) -> dict[str, Any]:
 @router.get("/events/{event_id}/predictions")
 def event_predictions(event_id: str) -> list[dict[str, Any]]:
     return ai_service.prediction_history(event_id)
+
+
+@router.get("/events/{event_id}/hybrid-assessment")
+def hybrid_assessment(event_id: str) -> dict[str, Any]:
+    return hybrid_ai_service.assess_event(event_id)

@@ -12,6 +12,7 @@ from typing import Any
 
 from backend.dataset_quality_service import DatasetQualityService, QualityThresholds
 from backend.dataset_registry import DatasetRegistry
+from backend.ai_registry_service import ai_registry_service
 
 
 class OrbitGuardCore:
@@ -50,6 +51,12 @@ class OrbitGuardCore:
         latest_quality = self.quality.evaluate(latest_manifest) if latest_manifest else None
         best_quality = self.quality.evaluate(best_manifest) if best_manifest else None
         dataset_ready = bool(best_quality and best_quality["training_ready"])
+        try:
+            cnn_active = ai_registry_service.active_model()
+            pinn_active = ai_registry_service.active_model(model_types=("PINN_ORBITAL_CONSISTENCY",))
+        except Exception:
+            cnn_active = None
+            pinn_active = None
 
         return {
             "schema_version": "orbitguard-core-v1",
@@ -61,8 +68,9 @@ class OrbitGuardCore:
                 "ready": dataset_ready,
             },
             "ai": {
-                "cnn_bilstm": "READY_FOR_OPTIMIZATION_OR_TRAINING" if dataset_ready else "WAITING_FOR_DATASET",
-                "pinn": "PLANNED",
+                "cnn_bilstm": "ACTIVE" if cnn_active else ("READY_FOR_OPTIMIZATION_OR_TRAINING" if dataset_ready else "WAITING_FOR_DATASET"),
+                "pinn": "ACTIVE" if pinn_active else ("READY_TO_TRAIN" if dataset_ready else "WAITING_FOR_DATASET"),
+                "hybrid_decision": "OPERATOR_ASSISTED" if cnn_active and pinn_active else "DISABLED",
                 "ppo_drl": "PLANNED",
                 "xai": "PLANNED",
                 "autonomous_maneuver_execution": False,

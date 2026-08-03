@@ -13,6 +13,7 @@ from backend.analytics_routes import router as analytics_router
 from backend.ai_routes import router as ai_router
 from backend.operator_routes import router as operator_router
 from backend.notification_routes import router as notification_router
+from backend.pinn_routes import router as pinn_router
 from backend.conjunction_routes import router as conjunction_router
 from backend.conjunction_service import conjunction_service
 from backend.database import database_manager
@@ -48,7 +49,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="7.2.0-phase7b",
+    version="8.1.0-phase8a",
     description=(
         "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
         "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics, and a governed CNN-LSTM training and production inference foundation."
@@ -69,6 +70,7 @@ app.include_router(websocket_router)
 app.include_router(auth_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
+app.include_router(pinn_router)
 app.include_router(operator_router)
 app.include_router(notification_router)
 
@@ -77,7 +79,7 @@ app.include_router(notification_router)
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": "7B",
+        "phase": "8A",
         "docs": "/docs",
         "status": "/api/v1/live/status",
         "conjunctions": "/api/v1/conjunctions",
@@ -87,6 +89,7 @@ def root() -> dict:
         "operations": "/api/v1/operations/events/{event_id}/acknowledge",
         "analytics": "/api/v1/analytics/summary",
         "ai": "/api/v1/ai/status",
+        "pinn": "/api/v1/pinn/status",
     }
 
 

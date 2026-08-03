@@ -22,17 +22,25 @@ class AIRegistryService:
         self.model_dir = settings.ai_model_dir
         self.model_dir.mkdir(parents=True, exist_ok=True)
 
-    def list_models(self) -> list[dict[str, Any]]:
+    def list_models(self, model_types: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
         if not database_manager.enabled:
             return []
-        query = select(ai_model_registry).order_by(desc(ai_model_registry.c.created_at))
+        query = select(ai_model_registry)
+        if model_types:
+            query = query.where(ai_model_registry.c.model_type.in_(model_types))
+        query = query.order_by(desc(ai_model_registry.c.created_at))
         with database_manager.engine().connect() as connection:
             return [self._serialize(dict(row)) for row in connection.execute(query).mappings().all()]
 
-    def active_model(self) -> dict[str, Any] | None:
+    def active_model(self, model_types: tuple[str, ...] | None = None) -> dict[str, Any] | None:
         if not database_manager.enabled:
             return None
-        query = select(ai_model_registry).where(ai_model_registry.c.is_active.is_(True)).order_by(desc(ai_model_registry.c.activated_at)).limit(1)
+        query = select(ai_model_registry).where(ai_model_registry.c.is_active.is_(True))
+        if model_types:
+            query = query.where(ai_model_registry.c.model_type.in_(model_types))
+        else:
+            query = query.where(ai_model_registry.c.model_type.in_(("CNN_LSTM", "CNN_BILSTM", "CNN_BILSTM_OPTIMIZED")))
+        query = query.order_by(desc(ai_model_registry.c.activated_at)).limit(1)
         with database_manager.engine().connect() as connection:
             row = connection.execute(query).mappings().first()
         return self._serialize(dict(row)) if row else None
@@ -59,6 +67,16 @@ class AIRegistryService:
             connection.execute(insert(ai_model_registry).values(row))
         return self.get(row["model_id"])
 
+
+    @staticmethod
+    def _activation_family(model_type: str) -> tuple[str, ...]:
+        normalized = str(model_type).upper()
+        if normalized in {"CNN_LSTM", "CNN_BILSTM", "CNN_BILSTM_OPTIMIZED"}:
+            return ("CNN_LSTM", "CNN_BILSTM", "CNN_BILSTM_OPTIMIZED")
+        if normalized == "PINN_ORBITAL_CONSISTENCY":
+            return ("PINN_ORBITAL_CONSISTENCY",)
+        return (normalized,)
+
     def activate(self, model_id: str) -> dict[str, Any]:
         model = self.get(model_id)
         gates = ((model.get("training_metadata") or {}).get("activation_gates") or {})
@@ -68,7 +86,12 @@ class AIRegistryService:
         if not artifact.exists():
             raise FileNotFoundError(f"Model artifact does not exist: {artifact}")
         with database_manager.engine().begin() as connection:
-            connection.execute(update(ai_model_registry).values(is_active=False).where(ai_model_registry.c.is_active.is_(True)))
+            connection.execute(
+                update(ai_model_registry)
+                .values(is_active=False, status="REGISTERED", activated_at=None)
+                .where(ai_model_registry.c.is_active.is_(True))
+                .where(ai_model_registry.c.model_type.in_(self._activation_family(model["model_type"])))
+            )
             connection.execute(update(ai_model_registry).where(ai_model_registry.c.model_id == model_id).values(is_active=True, status="ACTIVE", activated_at=datetime.now(timezone.utc)))
         return self.get(model_id)
 
