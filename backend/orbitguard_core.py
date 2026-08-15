@@ -13,6 +13,11 @@ from typing import Any
 from backend.dataset_quality_service import DatasetQualityService, QualityThresholds
 from backend.dataset_registry import DatasetRegistry
 from backend.ai_registry_service import ai_registry_service
+from backend.gnn_graph_dataset import graph_dataset_registry
+from backend.gnn_service import gnn_service
+from backend.experiment_service import experiment_service
+from backend.mission_replay_service import mission_replay_service
+from backend.mission_control_aggregator import mission_control_aggregator
 
 
 class OrbitGuardCore:
@@ -58,6 +63,14 @@ class OrbitGuardCore:
             cnn_active = None
             pinn_active = None
 
+        latest_graph_dataset = graph_dataset_registry.latest()
+        graph_ready = bool(latest_graph_dataset and latest_graph_dataset.get("training_eligible"))
+        latest_gnn_model = gnn_service.latest()
+        gnn_model_ready = bool(latest_gnn_model and latest_gnn_model.get("activation_gates", {}).get("passed"))
+        experiment_status = experiment_service.status()
+        mission_replay_status = mission_replay_service.status()
+        mission_control_status = mission_control_aggregator.status()
+
         return {
             "schema_version": "orbitguard-core-v1",
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -71,10 +84,25 @@ class OrbitGuardCore:
                 "cnn_bilstm": "ACTIVE" if cnn_active else ("READY_FOR_OPTIMIZATION_OR_TRAINING" if dataset_ready else "WAITING_FOR_DATASET"),
                 "pinn": "ACTIVE" if pinn_active else ("READY_TO_TRAIN" if dataset_ready else "WAITING_FOR_DATASET"),
                 "hybrid_decision": "OPERATOR_ASSISTED" if cnn_active and pinn_active else "DISABLED",
-                "ppo_drl": "PLANNED",
-                "xai": "PLANNED",
+                "ppo_drl": "TRAINING_READY",
+                "mission_confidence": "SCENARIO_REGISTRY_READY",
+                "gnn": "MODEL_READY" if gnn_model_ready else ("READY_TO_TRAIN" if graph_ready else "WAITING_FOR_GRAPH_DATASET"),
+                "xai": "MISSION_INTELLIGENCE_TIMELINE_READY",
+                "mission_replay": "REST_API_READY",
+                "mission_control": "REST_API_READY",
                 "autonomous_maneuver_execution": False,
                 "operator_approval_required": True,
+            },
+            "graph_dataset": {
+                "latest": latest_graph_dataset,
+                "ready": graph_ready,
+            },
+            "experiment_registry": experiment_status,
+            "mission_replay": mission_replay_status,
+            "mission_control": mission_control_status,
+            "gnn_model": {
+                "latest": latest_gnn_model,
+                "ready": gnn_model_ready,
             },
             "decisions": {
                 "train_cnn_bilstm": dataset_ready,

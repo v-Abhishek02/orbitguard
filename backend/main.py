@@ -14,6 +14,13 @@ from backend.ai_routes import router as ai_router
 from backend.operator_routes import router as operator_router
 from backend.notification_routes import router as notification_router
 from backend.pinn_routes import router as pinn_router
+from backend.ppo_routes import router as ppo_router
+from backend.gnn_routes import router as gnn_router
+from backend.experiment_routes import router as experiment_router
+from backend.xai_routes import router as xai_router
+from backend.mission_intelligence_routes import router as mission_intelligence_router
+from backend.mission_replay_routes import router as mission_replay_router
+from backend.mission_control_routes import router as mission_control_router
 from backend.conjunction_routes import router as conjunction_router
 from backend.conjunction_service import conjunction_service
 from backend.database import database_manager
@@ -49,7 +56,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="ORBITGUARD API",
-    version="8.1.0-phase8a",
+    version="10.3.0-phase10a-checkpoint3",
     description=(
         "Space-Track ingestion, SGP4 propagation, WebSocket streaming, and "
         "instantaneous KD-Tree conjunction screening, persistent mission history, Supabase Auth, operator workflows, and real-time mission analytics, and a governed CNN-LSTM training and production inference foundation."
@@ -71,6 +78,13 @@ app.include_router(auth_router)
 app.include_router(analytics_router)
 app.include_router(ai_router)
 app.include_router(pinn_router)
+app.include_router(ppo_router)
+app.include_router(gnn_router)
+app.include_router(experiment_router)
+app.include_router(xai_router)
+app.include_router(mission_intelligence_router)
+app.include_router(mission_replay_router)
+app.include_router(mission_control_router)
 app.include_router(operator_router)
 app.include_router(notification_router)
 
@@ -79,7 +93,7 @@ app.include_router(notification_router)
 def root() -> dict:
     return {
         "service": "ORBITGUARD",
-        "phase": "8A",
+        "phase": "8C.2",
         "docs": "/docs",
         "status": "/api/v1/live/status",
         "conjunctions": "/api/v1/conjunctions",
@@ -90,6 +104,13 @@ def root() -> dict:
         "analytics": "/api/v1/analytics/summary",
         "ai": "/api/v1/ai/status",
         "pinn": "/api/v1/pinn/status",
+        "ppo": "/api/v1/ppo/status",
+        "gnn": "/api/v1/gnn/status",
+        "experiments": "/api/v1/experiments/status",
+        "xai": "/api/v1/xai/status",
+        "mission_intelligence": "/api/v1/mission-intelligence/status",
+        "mission_replay": "/api/v1/mission-replay/status",
+        "mission_control": "/api/v1/mission-control/dashboard",
     }
 
 

@@ -11,7 +11,7 @@ import hashlib
 import logging
 import threading
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from datetime import datetime, timezone
 from typing import Any
 
@@ -48,6 +48,10 @@ class ConjunctionService:
         self._lock = threading.RLock()
         self._events: list[dict[str, Any]] = []
         self._event_by_id: dict[str, dict[str, Any]] = {}
+        # Keep a bounded cache of recently emitted events so a live event can
+        # still be captured after the next scan replaces the current snapshot.
+        self._recent_event_by_id: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._recent_event_limit = 20000
         self._meta: dict[str, Any] = {
             "ready": False,
             "screening_method": "instantaneous_3d_kdtree",
@@ -206,6 +210,18 @@ class ConjunctionService:
             with self._lock:
                 self._events = events
                 self._event_by_id = {event["event_id"]: event for event in events}
+
+                # Preserve recent immutable event snapshots across scans.
+                # This closes the race between GET /conjunctions and a later
+                # PPO capture request when a new propagation/scan has already
+                # produced different event IDs.
+                for event in events:
+                    event_id = str(event["event_id"])
+                    self._recent_event_by_id[event_id] = dict(event)
+                    self._recent_event_by_id.move_to_end(event_id)
+                while len(self._recent_event_by_id) > self._recent_event_limit:
+                    self._recent_event_by_id.popitem(last=False)
+
                 self._meta = meta
 
             LOGGER.info(
@@ -249,7 +265,14 @@ class ConjunctionService:
     def get_event(self, event_id: str) -> dict[str, Any] | None:
         with self._lock:
             event = self._event_by_id.get(event_id)
+            if event is None:
+                event = self._recent_event_by_id.get(event_id)
             return dict(event) if event else None
+
+    def recent_event_count(self) -> int:
+        """Return the number of cached recent event snapshots."""
+        with self._lock:
+            return len(self._recent_event_by_id)
 
     def get_stream_snapshot(self, limit: int = 500) -> dict[str, Any]:
         with self._lock:

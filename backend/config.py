@@ -156,6 +156,122 @@ class Settings:
         "PINN_REDUCE_LR_PATIENCE", 5
     )
 
+    # Phase 8B.1 simulation-only PPO maneuver environment.
+    ppo_horizon_seconds: float = float(os.getenv("PPO_HORIZON_SECONDS", "7200"))
+    ppo_simulation_step_seconds: float = float(
+        os.getenv("PPO_SIMULATION_STEP_SECONDS", "60")
+    )
+    ppo_max_delta_v_m_s: float = float(os.getenv("PPO_MAX_DELTA_V_M_S", "1.0"))
+    ppo_max_lead_time_seconds: float = float(
+        os.getenv("PPO_MAX_LEAD_TIME_SECONDS", "3600")
+    )
+    ppo_min_altitude_km: float = float(os.getenv("PPO_MIN_ALTITUDE_KM", "180"))
+    ppo_target_miss_distance_km: float = float(
+        os.getenv("PPO_TARGET_MISS_DISTANCE_KM", "20")
+    )
+    # Phase 8B.2 governed discrete PPO training.
+    ppo_scenario_registry_dir: Path = Path(os.getenv("PPO_SCENARIO_REGISTRY_DIR", str(project_root / "backend/data/mission_scenarios")))
+    ppo_learning_rate: float = float(os.getenv("PPO_LEARNING_RATE", "0.0003"))
+    ppo_gamma: float = float(os.getenv("PPO_GAMMA", "0.99"))
+    ppo_gae_lambda: float = float(os.getenv("PPO_GAE_LAMBDA", "0.95"))
+    ppo_clip_ratio: float = float(os.getenv("PPO_CLIP_RATIO", "0.20"))
+    ppo_entropy_coefficient: float = float(os.getenv("PPO_ENTROPY_COEFFICIENT", "0.01"))
+    ppo_value_coefficient: float = float(os.getenv("PPO_VALUE_COEFFICIENT", "0.50"))
+    ppo_update_epochs: int = _positive_int("PPO_UPDATE_EPOCHS", 4)
+    ppo_batch_size: int = _positive_int("PPO_BATCH_SIZE", 128)
+    ppo_evaluation_scenarios: int = _positive_int("PPO_EVALUATION_SCENARIOS", 300)
+
+    # Phase 8B.2.1 reward and evaluation governance.
+    ppo_min_useful_improvement_km: float = float(
+        os.getenv("PPO_MIN_USEFUL_IMPROVEMENT_KM", "0.001")
+    )
+    ppo_gate_overall_safety_acceptance: float = float(
+        os.getenv("PPO_GATE_OVERALL_SAFETY_ACCEPTANCE", "0.95")
+    )
+    ppo_gate_high_safety_acceptance: float = float(
+        os.getenv("PPO_GATE_HIGH_SAFETY_ACCEPTANCE", "0.95")
+    )
+    ppo_gate_max_unsafe_proposal_rate: float = float(
+        os.getenv("PPO_GATE_MAX_UNSAFE_PROPOSAL_RATE", "0.05")
+    )
+    ppo_gate_overall_positive_improvement_rate: float = float(
+        os.getenv("PPO_GATE_OVERALL_POSITIVE_IMPROVEMENT_RATE", "0.70")
+    )
+    ppo_gate_high_positive_improvement_rate: float = float(
+        os.getenv("PPO_GATE_HIGH_POSITIVE_IMPROVEMENT_RATE", "0.80")
+    )
+    ppo_gate_low_no_maneuver_correctness: float = float(
+        os.getenv("PPO_GATE_LOW_NO_MANEUVER_CORRECTNESS", "0.70")
+    )
+
+    # Phase 8C.1 temporal orbital graph dataset engine.
+    gnn_dataset_root: Path = Path(os.getenv(
+        "GNN_DATASET_ROOT",
+        str(PROJECT_ROOT / "backend" / "data" / "gnn_datasets"),
+    )).expanduser()
+    gnn_max_nodes: int = _positive_int("GNN_MAX_NODES", 32)
+    gnn_max_edges: int = _positive_int("GNN_MAX_EDGES", 128)
+    gnn_max_graphs: int = _positive_int("GNN_MAX_GRAPHS", 5000)
+    gnn_min_graphs: int = _positive_int("GNN_MIN_GRAPHS", 500)
+    gnn_min_unique_groups: int = _positive_int("GNN_MIN_UNIQUE_GROUPS", 100)
+    gnn_epoch_window_minutes: float = float(os.getenv("GNN_EPOCH_WINDOW_MINUTES", "60"))
+    gnn_neighbourhood_radius_km: float = float(os.getenv("GNN_NEIGHBOURHOOD_RADIUS_KM", "2000"))
+    gnn_min_nodes_per_graph: int = _positive_int("GNN_MIN_NODES_PER_GRAPH", 8)
+    gnn_min_graphs_per_class: int = _positive_int("GNN_MIN_GRAPHS_PER_CLASS", 50)
+    gnn_min_groups_per_class: int = _positive_int("GNN_MIN_GROUPS_PER_CLASS", 10)
+    gnn_min_secondary_positive_rate: float = float(os.getenv("GNN_MIN_SECONDARY_POSITIVE_RATE", "0.02"))
+
+    # Phase 8C.2 temporal edge-aware GAT training.
+    gnn_temporal_units: int = _positive_int("GNN_TEMPORAL_UNITS", 48)
+    gnn_graph_units: int = _positive_int("GNN_GRAPH_UNITS", 96)
+    gnn_dropout: float = float(os.getenv("GNN_DROPOUT", "0.20"))
+    gnn_l2_strength: float = float(os.getenv("GNN_L2_STRENGTH", "0.00001"))
+    gnn_learning_rate: float = float(os.getenv("GNN_LEARNING_RATE", "0.0005"))
+    gnn_gradient_clip_norm: float = float(os.getenv("GNN_GRADIENT_CLIP_NORM", "1.0"))
+    gnn_early_stopping_patience: int = _positive_int("GNN_EARLY_STOPPING_PATIENCE", 10)
+    gnn_reduce_lr_patience: int = _positive_int("GNN_REDUCE_LR_PATIENCE", 4)
+
+    # Phase 8C.2.2 leakage-safe GNN governance.
+    gnn_model_approved: bool = os.getenv("GNN_MODEL_APPROVED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    gnn_model_mode: str = os.getenv("GNN_MODEL_MODE", "RESEARCH_BASELINE").strip().upper()
+    gnn_allow_live_inference: bool = os.getenv("GNN_ALLOW_LIVE_INFERENCE", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    gnn_remove_target_derived_features: bool = os.getenv(
+        "GNN_REMOVE_TARGET_DERIVED_FEATURES", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    gnn_require_chronological_coverage: bool = os.getenv(
+        "GNN_REQUIRE_CHRONOLOGICAL_COVERAGE", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    gnn_require_epoch_isolation: bool = os.getenv(
+        "GNN_REQUIRE_EPOCH_ISOLATION", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+    gnn_require_unseen_object_evaluation: bool = os.getenv(
+        "GNN_REQUIRE_UNSEEN_OBJECT_EVALUATION", "true"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    # Phase 8D unified AI experiment registry.
+    experiment_registry_root: Path = Path(os.getenv(
+        "EXPERIMENT_REGISTRY_ROOT",
+        str(PROJECT_ROOT / "backend" / "data" / "experiment_registry"),
+    )).expanduser()
+
+    # Phase 9C immutable mission replay registry.
+    mission_replay_root: Path = Path(os.getenv(
+        "MISSION_REPLAY_ROOT",
+        str(PROJECT_ROOT / "backend" / "data" / "mission_replays"),
+    )).expanduser()
+
+    # Phase 10A.1 live digital-twin state quality governance.
+    digital_twin_stale_seconds: int = _positive_int(
+        "DIGITAL_TWIN_STALE_SECONDS", 120
+    )
+    digital_twin_degraded_altitude_km: float = float(
+        os.getenv("DIGITAL_TWIN_DEGRADED_ALTITUDE_KM", "180")
+    )
+
     # Phase 5 authentication and mission operations.
     auth_enabled: bool = os.getenv("AUTH_ENABLED", "true").strip().lower() in {
         "1", "true", "yes", "on"
